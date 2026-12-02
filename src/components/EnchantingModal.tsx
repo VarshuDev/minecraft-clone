@@ -5,6 +5,7 @@ import {
   type EnchantmentId,
   type EnchantmentOffer,
 } from "@/game/blocks";
+import { ItemIcon } from "./ItemIcon";
 
 interface EnchantingModalProps {
   isOpen: boolean;
@@ -277,16 +278,11 @@ export const EnchantingModal: React.FC<EnchantingModalProps> = ({
                 <div className="flex h-14 w-14 items-center justify-center rounded-xs border-2 border-[#693185] bg-[#140b1a] shadow-inner">
                   {targetSlot && targetDef ? (
                     <div className="relative flex flex-col items-center">
-                      <div
-                        className="h-8 w-8 rounded-xs shadow-md"
-                        style={{
-                          backgroundColor: targetDef.color || "#888888",
-                          border: "1px solid rgba(0,0,0,0.5)",
-                        }}
+                      <ItemIcon
+                        item={targetSlot.item}
+                        size={32}
+                        enchanted={!!(targetSlot.enchantments && Object.keys(targetSlot.enchantments).length > 0)}
                       />
-                      {targetSlot.enchantments && Object.keys(targetSlot.enchantments).length > 0 && (
-                        <div className="absolute inset-0 animate-pulse rounded-xs bg-gradient-to-tr from-purple-600/70 via-fuchsia-400/50 to-cyan-400/40" />
-                      )}
                     </div>
                   ) : (
                     <span className="text-[10px] text-white/30 text-center px-1">Insert Tool</span>
@@ -429,13 +425,11 @@ export const EnchantingModal: React.FC<EnchantingModalProps> = ({
                   </span>
                   {slot && def && (
                     <div className="relative flex flex-col items-center">
-                      <div
-                        className="h-5 w-5 rounded-xs shadow-sm"
-                        style={{ backgroundColor: def.color || "#888" }}
+                      <ItemIcon
+                        item={slot.item}
+                        size={24}
+                        enchanted={!!(slot.enchantments && Object.keys(slot.enchantments).length > 0)}
                       />
-                      {slot.enchantments && Object.keys(slot.enchantments).length > 0 && (
-                        <div className="absolute inset-0 animate-pulse rounded-xs bg-gradient-to-tr from-purple-600/70 via-fuchsia-400/50 to-cyan-400/40" />
-                      )}
                       {slot.count > 1 && (
                         <span className="absolute -bottom-1 -right-1 text-[8px] font-bold text-white drop-shadow">
                           {slot.count}

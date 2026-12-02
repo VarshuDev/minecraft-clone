@@ -494,6 +494,9 @@ export default function App() {
         onAddCreativeItem={handleAddCreativeItem}
         onEquipArmor={(item) => gameRef.current?.equipArmor(item)}
         onUnequipArmor={(slot) => gameRef.current?.unequipArmor(slot)}
+        onMoveToHotbar={(item, slot) => gameRef.current?.moveInventoryToHotbar(item, slot)}
+        onMoveToInventory={(slot) => gameRef.current?.moveHotbarToInventory(slot)}
+        onSwapHotbar={(a, b) => gameRef.current?.swapHotbarSlots(a, b)}
       />
 
       {/* Chest Storage Modal */}

@@ -955,9 +955,13 @@ export class GameEngine {
 
   private updateBrewingStands(dt: number) {
     if (!this.save.brewingStands) return;
-    for (const [posKey, stand] of Object.entries(this.save.brewingStands)) {
+    for (const stand of Object.values(this.save.brewingStands)) {
       if (!stand) continue;
       if (!stand.ingredient || stand.ingredient.count <= 0) {
+        stand.brewProgress = 0;
+        continue;
+      }
+      if (stand.fuel <= 0 && this.save.gameMode !== "creative") {
         stand.brewProgress = 0;
         continue;
       }
@@ -1010,6 +1014,9 @@ export class GameEngine {
         if (stand.ingredient.count <= 0) {
           stand.ingredient = null;
         }
+        if (this.save.gameMode !== "creative" && stand.fuel > 0) {
+          stand.fuel = Math.max(0, stand.fuel - 1);
+        }
         this.audio.potionBrew();
       }
     }
@@ -1019,7 +1026,7 @@ export class GameEngine {
     this.audio.potionDrink();
     if (this.save.gameMode === "survival") {
       this.consumeHeldItem(1);
-      this.addToInventory("glass_bottle", 1);
+      this.addItem("glass_bottle", 1);
     }
     switch (potionItem) {
       case "potion_speed":
@@ -1334,11 +1341,23 @@ export class GameEngine {
         if (held?.enchantments?.sharpness) {
           attackDmg += held.enchantments.sharpness * 1.25;
         }
+        if (this.statusEffects.has("strength")) {
+          attackDmg += 3;
+        }
+        const isCrit = !this.player.onGround && !this.player.inWater && this.player.vel.y < -0.5;
+        if (isCrit) {
+          attackDmg = Math.round(attackDmg * 1.5);
+        }
 
         // Check if attacking Ender Dragon / Crystals
         if (this.currentDimension === "the_end" && this.dragon) {
           const hitDragon = this.dragon.checkRaycast(rayOrigin, rayDir, attackDmg);
           if (hitDragon) {
+            if (isCrit) {
+              this.audio.critHit();
+              const p = rayOrigin.clone().addScaledVector(rayDir, 2.5);
+              this.spawnBlockShards(p.x, p.y, p.z, ["#facc15", "#fef08a", "#ffffff"], 12);
+            }
             this.swingAnim = 0.65;
             return;
           }
@@ -1356,6 +1375,11 @@ export class GameEngine {
         );
 
         if (hitMob) {
+          if (isCrit) {
+            this.audio.critHit();
+            const p = rayOrigin.clone().addScaledVector(rayDir, 2.0);
+            this.spawnBlockShards(p.x, p.y, p.z, ["#facc15", "#fef08a", "#ffffff"], 10);
+          }
           this.swingAnim = 0.65;
           return;
         }
@@ -2004,6 +2028,79 @@ export class GameEngine {
         foodGroup.position.set(0.28, -0.22, -0.38);
         foodGroup.rotation.set(0.2, -0.4, 0.2);
         group.add(foodGroup);
+      } else if (held.item === "shield") {
+        // 3D Wooden & Iron Shield
+        const shieldGroup = new THREE.Group();
+        const woodBoard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.44, 0.045),
+          new THREE.MeshLambertMaterial({ color: 0x8a5a3a }),
+        );
+        shieldGroup.add(woodBoard);
+        const ironBoss = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.14, 0.065),
+          new THREE.MeshLambertMaterial({ color: 0xb0b8c4 }),
+        );
+        shieldGroup.add(ironBoss);
+        shieldGroup.position.set(0.24, -0.2, -0.38);
+        shieldGroup.rotation.set(0.08, -0.45, 0.06);
+        group.add(shieldGroup);
+      } else if (held.item.startsWith("potion_") || held.item === "glass_bottle") {
+        // 3D Glass Bottle / Potion Flask
+        const flask = new THREE.Group();
+        const liquidColor = def?.color || "#94a3b8";
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.13, 0.15, 0.13),
+          new THREE.MeshLambertMaterial({
+            color: new THREE.Color(liquidColor),
+            emissive: held.item !== "glass_bottle" && held.item !== "potion_water" ? new THREE.Color(liquidColor) : new THREE.Color(0x000000),
+            emissiveIntensity: 0.35,
+            transparent: true,
+            opacity: held.item === "glass_bottle" ? 0.55 : 0.9,
+          }),
+        );
+        flask.add(body);
+        const neck = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.07, 0.07),
+          new THREE.MeshLambertMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.75 }),
+        );
+        neck.position.set(0, 0.1, 0);
+        flask.add(neck);
+        const cork = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.04, 0.06),
+          new THREE.MeshLambertMaterial({ color: 0x78350f }),
+        );
+        cork.position.set(0, 0.14, 0);
+        flask.add(cork);
+        flask.position.set(0.28, -0.21, -0.38);
+        flask.rotation.set(0.15, -0.4, 0.1);
+        group.add(flask);
+      } else if (held.item === "firework_rocket") {
+        const rocket = new THREE.Group();
+        const tube = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.24, 0.08),
+          new THREE.MeshLambertMaterial({ color: 0xdc2626 }),
+        );
+        rocket.add(tube);
+        const cone = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, 0.08, 0.1),
+          new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+        );
+        cone.position.set(0, 0.15, 0);
+        rocket.add(cone);
+        rocket.position.set(0.28, -0.2, -0.38);
+        rocket.rotation.set(0.25, -0.4, 0.15);
+        group.add(rocket);
+      } else if (held.item === "ender_pearl" || held.item === "eye_of_ender") {
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.1, 10, 10),
+          new THREE.MeshLambertMaterial({
+            color: new THREE.Color(def?.color || "#059669"),
+            emissive: new THREE.Color(held.item === "eye_of_ender" ? 0x10b981 : 0x0f766e),
+            emissiveIntensity: 0.5,
+          }),
+        );
+        orb.position.set(0.28, -0.21, -0.38);
+        group.add(orb);
       } else {
         // Material Item (Coal, Diamond, Ingot)
         const itemGeo = new THREE.BoxGeometry(0.14, 0.14, 0.04);
@@ -2241,7 +2338,7 @@ export class GameEngine {
         const { x, y, z } = this.targetBlock;
         this.world.setBlock(x, y, z, BLOCK.END_PORTAL_FRAME_EYE);
         this.markBlockDirty(x, y, z);
-        this.audio.glassBreak();
+        this.audio.breakBlock("glass");
         this.spawnBlockShards(x, y + 1, z, ["#059669", "#10b981", "#34d399"], 14);
         if (this.save.gameMode === "survival") {
           this.consumeHeldItem(1);
@@ -2284,7 +2381,7 @@ export class GameEngine {
     if (held?.item === "glass_bottle" && this.targetBlock && this.targetBlock.block === BLOCK.WATER) {
       if (this.save.gameMode === "survival") {
         this.consumeHeldItem(1);
-        this.addToInventory("potion_water", 1);
+        this.addItem("potion_water", 1);
       }
       this.audio.splash();
       this.callbacks.onNotification?.("Filled Water Bottle!");
@@ -3233,6 +3330,66 @@ export class GameEngine {
     this.rebuildViewmodel();
   }
 
+  moveInventoryToHotbar(item: ItemId, targetSlot?: number) {
+    const have = this.player.inventory[item] || 0;
+    if (have <= 0) return;
+
+    const take = Math.min(64, have);
+
+    // 1. Try stacking onto existing hotbar slot if no specific slot requested
+    if (targetSlot === undefined) {
+      for (let i = 0; i < 9; i++) {
+        const s = this.player.hotbar[i];
+        if (s && s.item === item && s.count < 64 && (!s.enchantments || Object.keys(s.enchantments).length === 0)) {
+          const add = Math.min(64 - s.count, take);
+          s.count += add;
+          this.player.inventory[item] -= add;
+          if (this.player.inventory[item] <= 0) delete this.player.inventory[item];
+          this.audio.ui();
+          this.rebuildViewmodel();
+          return;
+        }
+      }
+    }
+
+    // 2. Find target or first empty slot
+    let slotIdx = targetSlot ?? this.player.hotbar.findIndex((s) => s === null);
+    if (slotIdx < 0 || slotIdx >= 9) {
+      slotIdx = this.player.selectedSlot;
+    }
+
+    const displaced = this.player.hotbar[slotIdx];
+    this.player.hotbar[slotIdx] = { item, count: take };
+    this.player.inventory[item] -= take;
+    if (this.player.inventory[item] <= 0) delete this.player.inventory[item];
+
+    if (displaced) {
+      this.player.inventory[displaced.item] = (this.player.inventory[displaced.item] || 0) + displaced.count;
+    }
+
+    this.audio.ui();
+    this.rebuildViewmodel();
+  }
+
+  moveHotbarToInventory(slotIndex: number) {
+    if (slotIndex < 0 || slotIndex >= 9) return;
+    const slot = this.player.hotbar[slotIndex];
+    if (!slot) return;
+    this.player.inventory[slot.item] = (this.player.inventory[slot.item] || 0) + slot.count;
+    this.player.hotbar[slotIndex] = null;
+    this.audio.ui();
+    this.rebuildViewmodel();
+  }
+
+  swapHotbarSlots(a: number, b: number) {
+    if (a < 0 || a >= 9 || b < 0 || b >= 9 || a === b) return;
+    const tmp = this.player.hotbar[a];
+    this.player.hotbar[a] = this.player.hotbar[b];
+    this.player.hotbar[b] = tmp;
+    this.audio.ui();
+    this.rebuildViewmodel();
+  }
+
   executeTrade(villagerId: string, tradeIndex: number): boolean {
     const villager = this.mobManager.mobs.find((m) => m.id === villagerId);
     if (!villager || !villager.trades || !villager.trades[tradeIndex]) return false;
@@ -3642,8 +3799,9 @@ export class GameEngine {
     return false;
   }
 
-  applyDamage(amount: number) {
+  applyDamage(amount: number, isFire = false) {
     if (this.save.gameMode === "creative" || this.isDead) return;
+    if (isFire && this.statusEffects.has("fire_resistance")) return;
 
     // Shield blocking
     if (this.isShieldBlocking) {
@@ -3827,7 +3985,7 @@ export class GameEngine {
         this.playerModel.updateHeldItem(held?.item ?? null);
 
         const isMoving = Math.hypot(this.player.vel.x, this.player.vel.z) > 0.15 && this.player.onGround;
-        this.playerModel.animate(isMoving, this.walkBob, this.swingAnim, this.player.pitch);
+        this.playerModel.animate(isMoving, this.walkBob, this.swingAnim, this.player.pitch, this.isGliding);
 
         const targetDist = 3.6;
         const forward = new THREE.Vector3(
@@ -3878,12 +4036,17 @@ export class GameEngine {
       // 7) Particles
       this.updateParticles(dt);
 
-      // 8) Viewmodel Bob & Swing
-      if (this.swingAnim > 0) {
+      // 8) Viewmodel Bob, Swing & Shield Raise
+      if (this.isShieldBlocking) {
+        this.viewmodelGroup.position.set(-0.18, 0.08, 0.06);
+        this.viewmodelGroup.rotation.set(0.05, 0.35, 0.12);
+      } else if (this.swingAnim > 0) {
+        this.viewmodelGroup.position.set(0, 0, 0);
         this.swingAnim = Math.max(0, this.swingAnim - dt * 3.5);
         this.viewmodelGroup.rotation.x = -Math.sin(this.swingAnim * Math.PI) * 0.45;
         this.viewmodelGroup.rotation.y = Math.sin(this.swingAnim * Math.PI) * 0.25;
       } else {
+        this.viewmodelGroup.position.set(0, 0, 0);
         this.viewmodelGroup.rotation.x = 0;
         this.viewmodelGroup.rotation.y = 0;
       }
@@ -3900,7 +4063,7 @@ export class GameEngine {
         dt,
         this.player.pos,
         isDay,
-        (dmg) => this.applyDamage(dmg),
+        (dmg, isFire) => this.applyDamage(dmg, isFire),
         (drops, pos, xp) => {
           drops.forEach((d) => this.addItem(d.item, d.count));
           if (pos && xp) this.spawnXpOrbs(pos.x, pos.y, pos.z, xp);
@@ -3916,6 +4079,12 @@ export class GameEngine {
             this.applyDamage(5); // 2.5 hearts fall damage from pearl
           }
           this.callbacks.onNotification?.("Teleported via Ender Pearl!");
+        },
+        (arrowPos, dmg) => {
+          if (this.currentDimension === "the_end" && this.dragon) {
+            return this.dragon.checkArrowHit(arrowPos, dmg);
+          }
+          return false;
         },
       );
 

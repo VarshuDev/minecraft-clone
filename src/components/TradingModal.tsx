@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ITEMS, type ItemId, type VillagerProfession } from "@/game/blocks";
 import { type MobEntity } from "@/game/mobs";
+import { ItemIcon } from "./ItemIcon";
 
 interface TradingModalProps {
   isOpen: boolean;
@@ -193,11 +194,10 @@ export const TradingModal: React.FC<TradingModalProps> = ({
                   {/* Inputs */}
                   <div className="flex items-center gap-1.5">
                     <div
-                      className="flex items-center justify-center w-8 h-8 rounded border border-black/60 relative font-mono text-xs font-bold shadow"
-                      style={{ backgroundColor: in1Def?.color || "#555" }}
+                      className="flex items-center justify-center w-8 h-8 rounded border border-black/60 bg-[#444] relative font-mono text-xs font-bold shadow"
                       title={`${trade.in1.count}x ${in1Def?.name}`}
                     >
-                      <span className="text-[9px] drop-shadow">{in1Def?.short}</span>
+                      <ItemIcon item={trade.in1.item} size={22} />
                       <span className="absolute bottom-0 right-0.5 text-[9px] text-white drop-shadow font-bold">
                         {trade.in1.count}
                       </span>
@@ -207,11 +207,10 @@ export const TradingModal: React.FC<TradingModalProps> = ({
                       <>
                         <span className="text-xs text-gray-400">+</span>
                         <div
-                          className="flex items-center justify-center w-8 h-8 rounded border border-black/60 relative font-mono text-xs font-bold shadow"
-                          style={{ backgroundColor: in2Def?.color || "#555" }}
+                          className="flex items-center justify-center w-8 h-8 rounded border border-black/60 bg-[#444] relative font-mono text-xs font-bold shadow"
                           title={`${trade.in2?.count}x ${in2Def?.name}`}
                         >
-                          <span className="text-[9px] drop-shadow">{in2Def?.short}</span>
+                          <ItemIcon item={trade.in2!.item} size={22} />
                           <span className="absolute bottom-0 right-0.5 text-[9px] text-white drop-shadow font-bold">
                             {trade.in2?.count}
                           </span>
@@ -226,18 +225,12 @@ export const TradingModal: React.FC<TradingModalProps> = ({
                   {/* Output */}
                   <div className="flex items-center gap-2">
                     <div
-                      className={`flex items-center justify-center w-8 h-8 rounded border border-black/60 relative font-mono text-xs font-bold shadow ${
+                      className={`flex items-center justify-center w-8 h-8 rounded border border-black/60 bg-[#444] relative font-mono text-xs font-bold shadow ${
                         trade.out.enchantments ? "ring-2 ring-purple-400 animate-pulse" : ""
                       }`}
-                      style={{
-                        backgroundColor: outDef?.color || "#555",
-                        background: trade.out.enchantments
-                          ? "linear-gradient(135deg, #7b1fa2, #311b92)"
-                          : outDef?.color,
-                      }}
                       title={`${trade.out.count}x ${outDef?.name}`}
                     >
-                      <span className="text-[9px] drop-shadow">{outDef?.short}</span>
+                      <ItemIcon item={trade.out.item} size={22} enchanted={!!trade.out.enchantments} />
                       <span className="absolute bottom-0 right-0.5 text-[9px] text-white drop-shadow font-bold">
                         {trade.out.count}
                       </span>
@@ -280,11 +273,8 @@ export const TradingModal: React.FC<TradingModalProps> = ({
                 {/* Inputs */}
                 <div className="flex items-center gap-2">
                   <div className="flex flex-col items-center">
-                    <div
-                      className="flex items-center justify-center w-12 h-12 rounded border-2 border-black/80 font-mono text-xs font-bold shadow-lg relative"
-                      style={{ backgroundColor: ITEMS[activeTrade.in1.item]?.color || "#555" }}
-                    >
-                      <span className="text-[11px] drop-shadow">{ITEMS[activeTrade.in1.item]?.short}</span>
+                    <div className="flex items-center justify-center w-12 h-12 rounded border-2 border-black/80 bg-[#3a3a3a] font-mono text-xs font-bold shadow-lg relative">
+                      <ItemIcon item={activeTrade.in1.item} size={32} />
                       <span className="absolute bottom-0.5 right-1 text-xs text-white font-bold drop-shadow">
                         {activeTrade.in1.count}
                       </span>
@@ -305,11 +295,8 @@ export const TradingModal: React.FC<TradingModalProps> = ({
 
                   {activeTrade.in2 && (
                     <div className="flex flex-col items-center">
-                      <div
-                        className="flex items-center justify-center w-12 h-12 rounded border-2 border-black/80 font-mono text-xs font-bold shadow-lg relative"
-                        style={{ backgroundColor: ITEMS[activeTrade.in2.item]?.color || "#555" }}
-                      >
-                        <span className="text-[11px] drop-shadow">{ITEMS[activeTrade.in2.item]?.short}</span>
+                      <div className="flex items-center justify-center w-12 h-12 rounded border-2 border-black/80 bg-[#3a3a3a] font-mono text-xs font-bold shadow-lg relative">
+                        <ItemIcon item={activeTrade.in2.item} size={32} />
                         <span className="absolute bottom-0.5 right-1 text-xs text-white font-bold drop-shadow">
                           {activeTrade.in2.count}
                         </span>
@@ -339,17 +326,11 @@ export const TradingModal: React.FC<TradingModalProps> = ({
                 {/* Output */}
                 <div className="flex flex-col items-center">
                   <div
-                    className={`flex items-center justify-center w-12 h-12 rounded border-2 border-black/80 font-mono text-xs font-bold shadow-lg relative ${
+                    className={`flex items-center justify-center w-12 h-12 rounded border-2 border-black/80 bg-[#3a3a3a] font-mono text-xs font-bold shadow-lg relative ${
                       activeTrade.out.enchantments ? "ring-2 ring-purple-400 animate-pulse" : ""
                     }`}
-                    style={{
-                      backgroundColor: ITEMS[activeTrade.out.item]?.color || "#555",
-                      background: activeTrade.out.enchantments
-                        ? "linear-gradient(135deg, #7b1fa2, #311b92)"
-                        : ITEMS[activeTrade.out.item]?.color,
-                    }}
                   >
-                    <span className="text-[11px] drop-shadow">{ITEMS[activeTrade.out.item]?.short}</span>
+                    <ItemIcon item={activeTrade.out.item} size={32} enchanted={!!activeTrade.out.enchantments} />
                     <span className="absolute bottom-0.5 right-1 text-xs text-white font-bold drop-shadow">
                       {activeTrade.out.count}
                     </span>

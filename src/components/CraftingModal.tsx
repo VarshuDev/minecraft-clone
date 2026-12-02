@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   CREATIVE_CATALOG,
   ITEMS,
@@ -7,13 +7,14 @@ import {
   type ItemId,
   type Recipe,
 } from "@/game/blocks";
+import { ItemIcon } from "./ItemIcon";
 
 interface CraftingModalProps {
   isOpen: boolean;
   isWorkstation: boolean;
   gameMode: GameModeId;
   inventory: Record<string, number>;
-  hotbar: Array<{ item: ItemId; count: number } | null>;
+  hotbar: Array<{ item: ItemId; count: number; enchantments?: Record<string, number> } | null>;
   armor?: {
     head: ItemId | null;
     chest: ItemId | null;
@@ -25,6 +26,9 @@ interface CraftingModalProps {
   onAddCreativeItem: (item: ItemId) => void;
   onEquipArmor?: (item: ItemId) => void;
   onUnequipArmor?: (slot: "head" | "chest" | "legs" | "feet") => void;
+  onMoveToHotbar?: (item: ItemId, targetSlot?: number) => void;
+  onMoveToInventory?: (slotIndex: number) => void;
+  onSwapHotbar?: (a: number, b: number) => void;
 }
 
 export function CraftingModal({
@@ -39,8 +43,17 @@ export function CraftingModal({
   onAddCreativeItem,
   onEquipArmor,
   onUnequipArmor,
+  onMoveToHotbar,
+  onMoveToInventory,
+  onSwapHotbar,
 }: CraftingModalProps) {
-  const [filter, setFilter] = useState<"all" | "tools" | "armor" | "blocks" | "food">("all");
+  const [filter, setFilter] = useState<"all" | "tools" | "armor" | "blocks" | "food" | "alchemy" | "end">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedSwapSlot, setSelectedSwapSlot] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) setSelectedSwapSlot(null);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -58,12 +71,46 @@ export function CraftingModal({
     if (filter === "armor") return ITEMS[r.out]?.category === "armor";
     if (filter === "blocks") return ITEMS[r.out]?.category === "block";
     if (filter === "food") return ITEMS[r.out]?.category === "food";
+    if (filter === "alchemy") return r.out.includes("brewing") || r.out.includes("bottle") || r.out === "sugar" || r.out === "blaze_powder" || r.out === "eye_of_ender";
+    if (filter === "end") return r.out.includes("end") || r.out.includes("purpur") || r.out === "firework_rocket";
+    return true;
+  });
+
+  // Filter creative catalog
+  const filteredCreative = CREATIVE_CATALOG.filter((id) => {
+    const def = ITEMS[id];
+    if (!def) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      if (!def.name.toLowerCase().includes(q) && !def.short.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    if (filter === "tools") return def.category === "tool" || def.category === "weapon";
+    if (filter === "armor") return def.category === "armor";
+    if (filter === "blocks") return def.category === "block";
+    if (filter === "food") return def.category === "food";
+    if (filter === "alchemy") return id.startsWith("potion_") || id === "glass_bottle" || id === "block_brewing_stand" || id === "nether_wart" || id === "blaze_powder" || id === "spider_eye" || id === "sugar";
+    if (filter === "end") return id.includes("end") || id.includes("purpur") || id === "dragon_egg" || id === "elytra" || id === "firework_rocket" || id === "eye_of_ender";
     return true;
   });
 
   const canCraft = (recipe: Recipe) => {
     if (gameMode === "creative") return true;
     return recipe.inputs.every((input) => (currentCounts[input.item] || 0) >= input.count);
+  };
+
+  const handleHotbarSlotClick = (idx: number) => {
+    if (selectedSwapSlot === null) {
+      if (hotbar[idx]) setSelectedSwapSlot(idx);
+    } else if (selectedSwapSlot === idx) {
+      // Double-clicking a selected slot moves it to storage inventory
+      onMoveToInventory?.(idx);
+      setSelectedSwapSlot(null);
+    } else {
+      onSwapHotbar?.(selectedSwapSlot, idx);
+      setSelectedSwapSlot(null);
+    }
   };
 
   return (
@@ -77,7 +124,7 @@ export function CraftingModal({
                 ? "CREATIVE ITEM CATALOG"
                 : isWorkstation
                   ? "CRAFTING TABLE (3×3 WORKBENCH)"
-                  : "CRAFTING (2×2 INVENTORY)"}
+                  : "INVENTORY & CRAFTING (2×2)"}
             </span>
           </div>
           <button
@@ -94,12 +141,37 @@ export function CraftingModal({
         <div className="scroll-thin flex-1 overflow-y-auto p-4 text-[#2a2a2a]">
           {gameMode === "creative" ? (
             /* Creative Infinite Catalog */
-            <div>
-              <div className="mb-3 text-[10px] text-[#444444]">
-                Click any block or tool to add a stack to your hotbar:
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-[10px] text-[#444444]">
+                  Click any block, weapon, potion, or item to add it:
+                </span>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search items..."
+                  className="rounded-xs border border-[#555555] bg-[#e6e6e6] px-2.5 py-1 text-[10px] text-black focus:border-emerald-700 focus:outline-none"
+                />
               </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(["all", "blocks", "tools", "armor", "alchemy", "end"] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setFilter(cat)}
+                    className={`rounded-xs px-2 py-1 text-[8px] uppercase ${
+                      filter === cat ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
               <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5">
-                {CREATIVE_CATALOG.map((id) => {
+                {filteredCreative.map((id) => {
                   const def = ITEMS[id];
                   if (!def) return null;
                   return (
@@ -109,10 +181,9 @@ export function CraftingModal({
                       onClick={() => onAddCreativeItem(id)}
                       className="group flex flex-col items-center justify-center rounded-xs border-2 border-[#373737] bg-[#8b8b8b] p-2 hover:border-white hover:bg-[#a0a0a0] transition-colors"
                     >
-                      <div
-                        className="h-8 w-8 rounded-xs shadow-sm mb-1.5"
-                        style={{ backgroundColor: def.color || "#777777" }}
-                      />
+                      <div className="mb-1.5 flex h-8 w-8 items-center justify-center">
+                        <ItemIcon item={id} size={32} />
+                      </div>
                       <span className="text-center text-[8px] leading-tight text-white group-hover:text-black line-clamp-1">
                         {def.name}
                       </span>
@@ -125,52 +196,29 @@ export function CraftingModal({
             /* Survival Recipes & Crafting */
             <div className="space-y-4">
               {/* Category Filter */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFilter("all")}
-                  className={`rounded-xs px-2.5 py-1 text-[9px] ${
-                    filter === "all" ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
-                  }`}
-                >
-                  ALL RECIPES
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilter("tools")}
-                  className={`rounded-xs px-2.5 py-1 text-[9px] ${
-                    filter === "tools" ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
-                  }`}
-                >
-                  TOOLS & WEAPONS
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilter("armor")}
-                  className={`rounded-xs px-2.5 py-1 text-[9px] ${
-                    filter === "armor" ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
-                  }`}
-                >
-                  ARMOR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilter("blocks")}
-                  className={`rounded-xs px-2.5 py-1 text-[9px] ${
-                    filter === "blocks" ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
-                  }`}
-                >
-                  BLOCKS
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilter("food")}
-                  className={`rounded-xs px-2.5 py-1 text-[9px] ${
-                    filter === "food" ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
-                  }`}
-                >
-                  FOOD
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["all", "ALL"],
+                    ["tools", "TOOLS & COMBAT"],
+                    ["armor", "ARMOR"],
+                    ["blocks", "BLOCKS"],
+                    ["alchemy", "ALCHEMY"],
+                    ["end", "THE END"],
+                    ["food", "FOOD"],
+                  ] as const
+                ).map(([cat, label]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setFilter(cat)}
+                    className={`rounded-xs px-2.5 py-1 text-[9px] ${
+                      filter === cat ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {/* Recipe List */}
@@ -190,12 +238,10 @@ export function CraftingModal({
                     >
                       {/* Output details */}
                       <div className="flex items-center gap-2.5">
-                        <div
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xs border border-black/40 shadow-sm"
-                          style={{ backgroundColor: outDef?.color || "#666666" }}
-                        >
+                        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xs border border-black/40 bg-[#7a7a7a] shadow-sm">
+                          <ItemIcon item={r.out} size={28} />
                           {r.count > 1 && (
-                            <span className="text-[10px] font-bold text-white drop-shadow">
+                            <span className="absolute bottom-0 right-1 text-[9px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                               {r.count}
                             </span>
                           )}
@@ -248,9 +294,9 @@ export function CraftingModal({
               {armor && (
                 <div className="mt-4 rounded-xs border border-[#888888] bg-[#ababab] p-2.5">
                   <div className="mb-1 text-[9px] font-bold text-[#222222]">
-                    EQUIPPED ARMOR (CLICK TO UNEQUIP):
+                    EQUIPPED ARMOR & ELYTRA (CLICK TO UNEQUIP):
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     {(["head", "chest", "legs", "feet"] as const).map((slotKey) => {
                       const equippedItem = armor[slotKey];
                       const def = equippedItem ? ITEMS[equippedItem] : null;
@@ -262,11 +308,8 @@ export function CraftingModal({
                             className="relative flex h-9 w-9 items-center justify-center border-2 border-t-[#373737] border-l-[#373737] border-b-white border-r-white bg-[#8b8b8b] hover:bg-[#a0a0a0] transition-colors"
                             title={def ? `${def.name} (Click to remove)` : `${slotKey.toUpperCase()} (Empty)`}
                           >
-                            {def ? (
-                              <div
-                                className="h-5 w-5 rounded-xs"
-                                style={{ backgroundColor: def.color || "#888" }}
-                              />
+                            {equippedItem ? (
+                              <ItemIcon item={equippedItem} size={24} />
                             ) : (
                               <span className="text-[7px] text-black/40 uppercase">{slotKey.slice(0, 4)}</span>
                             )}
@@ -279,40 +322,93 @@ export function CraftingModal({
                 </div>
               )}
 
-              {/* Current Materials Summary */}
+              {/* Interactive Hotbar Strip (Swap slots or move to bag) */}
               <div className="mt-3 rounded-xs border border-[#888888] bg-[#ababab] p-2.5">
-                <div className="mb-1.5 text-[9px] font-bold text-[#222222]">
-                  YOUR INVENTORY MATERIALS (CLICK ARMOR TO EQUIP):
+                <div className="mb-1.5 flex items-center justify-between text-[9px] font-bold text-[#222222]">
+                  <span>HOTBAR SLOTS (CLICK 2 TO SWAP · CLICK SAME SLOT TO STORE):</span>
+                  {selectedSwapSlot !== null && (
+                    <span className="text-emerald-900">Swapping Slot {selectedSwapSlot + 1}...</span>
+                  )}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(currentCounts).map(([item, count]) => {
-                    if (count <= 0) return null;
-                    const def = ITEMS[item as ItemId];
-                    if (!def) return null;
-                    const isArmor = !!def.armor;
+                <div className="grid grid-cols-9 gap-1.5">
+                  {hotbar.map((slot, idx) => {
+                    const def = slot ? ITEMS[slot.item] : null;
+                    const isPicked = selectedSwapSlot === idx;
                     return (
                       <button
-                        key={item}
+                        key={idx}
                         type="button"
-                        onClick={() => {
-                          if (isArmor) onEquipArmor?.(item as ItemId);
-                        }}
-                        className={`flex items-center gap-1 rounded-xs border px-2 py-0.5 text-[8px] shadow-xs transition-colors ${
-                          isArmor
-                            ? "border-amber-700 bg-amber-500/30 text-amber-900 font-bold hover:bg-amber-500/50 cursor-pointer"
-                            : "border-black/30 bg-[#8b8b8b] text-white cursor-default"
+                        onClick={() => handleHotbarSlotClick(idx)}
+                        className={`relative flex h-10 w-full items-center justify-center border-2 transition-colors ${
+                          isPicked
+                            ? "border-yellow-400 bg-amber-600/40"
+                            : "border-t-[#373737] border-l-[#373737] border-b-white border-r-white bg-[#8b8b8b] hover:bg-[#a0a0a0]"
                         }`}
-                        title={isArmor ? "Click to equip this armor" : undefined}
+                        title={def ? `${def.name} (Click to select/swap, click twice to store in bag)` : `Hotbar Slot ${idx + 1}`}
                       >
-                        <span
-                          className="h-2.5 w-2.5 rounded-2xs inline-block"
-                          style={{ backgroundColor: def.color || "#888" }}
-                        />
-                        {def.short ?? def.name}: {count}
+                        <span className="absolute left-0.5 top-0 text-[7px] text-white/50">{idx + 1}</span>
+                        {slot && (
+                          <>
+                            <ItemIcon
+                              item={slot.item}
+                              size={24}
+                              enchanted={!!(slot.enchantments && Object.keys(slot.enchantments).length > 0)}
+                            />
+                            {slot.count > 1 && (
+                              <span className="absolute bottom-0 right-0.5 text-[8px] font-bold text-white drop-shadow">
+                                {slot.count}
+                              </span>
+                            )}
+                          </>
+                        )}
                       </button>
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Storage Bag Summary */}
+              <div className="mt-3 rounded-xs border border-[#888888] bg-[#ababab] p-2.5">
+                <div className="mb-1.5 text-[9px] font-bold text-[#222222]">
+                  STORAGE BAG (CLICK TO MOVE TO HOTBAR OR EQUIP ARMOR):
+                </div>
+                {Object.entries(inventory).filter(([, c]) => c > 0).length === 0 ? (
+                  <div className="text-[8px] text-[#555555]">Bag is empty — extra mined & crafted items appear here.</div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(inventory).map(([item, count]) => {
+                      if (count <= 0) return null;
+                      const def = ITEMS[item as ItemId];
+                      if (!def) return null;
+                      const isArmor = !!def.armor;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => {
+                            if (isArmor) {
+                              onEquipArmor?.(item as ItemId);
+                            } else {
+                              onMoveToHotbar?.(item as ItemId, selectedSwapSlot ?? undefined);
+                              setSelectedSwapSlot(null);
+                            }
+                          }}
+                          className={`flex items-center gap-1.5 rounded-xs border px-2 py-1 text-[8px] shadow-xs transition-colors ${
+                            isArmor
+                              ? "border-amber-700 bg-amber-500/30 text-amber-950 font-bold hover:bg-amber-500/50 cursor-pointer"
+                              : "border-black/40 bg-[#8b8b8b] text-white hover:bg-[#9e9e9e] cursor-pointer"
+                          }`}
+                          title={isArmor ? `Click to equip ${def.name}` : `Click to move ${def.name} into hotbar`}
+                        >
+                          <ItemIcon item={item as ItemId} size={18} />
+                          <span>
+                            {def.short ?? def.name}: {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

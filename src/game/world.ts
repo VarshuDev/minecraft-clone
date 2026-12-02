@@ -746,7 +746,7 @@ export class InfiniteWorld {
     });
   }
 
-  private buildEndCityChunk(data: Uint8Array, baseX: number, baseZ: number) {
+  private buildEndCityChunk(data: Uint8Array, _baseX: number, _baseZ: number) {
     const setB = (lx: number, y: number, lz: number, b: BlockNum) => {
       if (lx >= 0 && lx < CHUNK_SIZE && lz >= 0 && lz < CHUNK_SIZE && y >= 0 && y < WORLD_HEIGHT) {
         data[localIdx(lx, y, lz)] = b;

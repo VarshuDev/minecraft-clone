@@ -303,7 +303,7 @@ export interface BlockDef {
   cropStage?: number;
   isWire?: boolean;
   isLever?: boolean;
-  sound: "grass" | "stone" | "wood" | "sand" | "glass" | "water";
+  sound: "grass" | "stone" | "wood" | "sand" | "glass" | "water" | "portal";
   colors: { top: string; left: string; right: string };
 }
 
@@ -1156,6 +1156,7 @@ export interface ItemDef {
   short: string;
   blockId?: BlockNum;
   attackDamage?: number;
+  defense?: number;
   armor?: ArmorDef;
   tool?: {
     kind: ToolKind;

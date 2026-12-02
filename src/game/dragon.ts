@@ -132,7 +132,6 @@ export class EnderDragonBoss {
     this.group.add(belly);
 
     // Neck segments (3 segments extending forward)
-    let neckAttach = body;
     let prevZ = 1.8;
     for (let i = 0; i < 3; i++) {
       const seg = new THREE.Mesh(new THREE.BoxGeometry(1.2 - i * 0.1, 1.1 - i * 0.1, 1.0), this.matDragonBody);
@@ -506,30 +505,23 @@ export class EnderDragonBoss {
   // --------------------------------------------------------------------------
   // COMBAT & RAYCASTING
   // --------------------------------------------------------------------------
-  checkRaycast(origin: THREE.Vector3, dir: THREE.Vector3, damage: number): boolean {
+  checkRaycast(origin: THREE.Vector3, dir: THREE.Vector3, damage: number, maxDist = 6.5): boolean {
     const ray = new THREE.Ray(origin, dir);
 
     // 1) Check Crystals first
     for (const c of this.crystals) {
       if (!c.alive) continue;
+      if (origin.distanceTo(c.pos) > maxDist) continue;
       const sphere = new THREE.Sphere(c.pos, 1.4);
       if (ray.intersectsSphere(sphere)) {
-        // Destroy Crystal
-        c.alive = false;
-        c.group.visible = false;
-        this.audio.crystalExplode();
-
-        // If tethered, dragon takes big recoil damage
-        if (this.healingCrystal === c) {
-          this.applyDamage(25);
-          this.audio.dragonRoar();
-        }
+        this.destroyCrystal(c);
         return true;
       }
     }
 
     // 2) Check Dragon Body & Head
     if (!this.alive) return false;
+    if (origin.distanceTo(this.pos) > maxDist + 2.5) return false;
 
     const bodySphere = new THREE.Sphere(this.pos, 3.2);
     if (ray.intersectsSphere(bodySphere)) {
@@ -538,6 +530,34 @@ export class EnderDragonBoss {
       return true;
     }
 
+    return false;
+  }
+
+  private destroyCrystal(c: EnderCrystalEntity) {
+    c.alive = false;
+    c.group.visible = false;
+    this.audio.crystalExplode();
+
+    // If tethered, dragon takes big recoil damage
+    if (this.healingCrystal === c) {
+      this.applyDamage(25);
+      this.audio.dragonRoar();
+    }
+  }
+
+  checkArrowHit(point: THREE.Vector3, damage: number): boolean {
+    for (const c of this.crystals) {
+      if (!c.alive) continue;
+      if (point.distanceTo(c.pos) < 1.6) {
+        this.destroyCrystal(c);
+        return true;
+      }
+    }
+    if (this.alive && point.distanceTo(this.pos) < 3.4) {
+      this.applyDamage(damage);
+      this.audio.bowHit();
+      return true;
+    }
     return false;
   }
 

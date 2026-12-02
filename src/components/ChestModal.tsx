@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { ITEMS, type ItemId } from "@/game/blocks";
+import { ItemIcon } from "./ItemIcon";
 
 export interface SlotData {
   item: ItemId;
@@ -244,10 +245,7 @@ export function ChestModal({
                 >
                   {slot && def && (
                     <div className="flex flex-col items-center justify-center pointer-events-none">
-                      <div
-                        className="h-5 w-5 rounded-xs shadow-xs"
-                        style={{ backgroundColor: def.color || "#888888" }}
-                      />
+                      <ItemIcon item={slot.item} size={24} />
                       <span className="absolute bottom-0 right-0.5 text-[8px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                         {slot.count}
                       </span>
@@ -308,10 +306,7 @@ export function ChestModal({
                   </span>
                   {slot && def && (
                     <div className="flex flex-col items-center justify-center pointer-events-none">
-                      <div
-                        className="h-5 w-5 rounded-xs shadow-xs"
-                        style={{ backgroundColor: def.color || "#888888" }}
-                      />
+                      <ItemIcon item={slot.item} size={24} />
                       <span className="absolute bottom-0 right-0.5 text-[8px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                         {slot.count}
                       </span>

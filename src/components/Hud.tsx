@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { ITEMS } from "@/game/blocks";
 import type { MinecraftHudState } from "@/game/engine";
 import { Icon } from "./Icons";
+import { ItemIcon } from "./ItemIcon";
 
 interface HudProps {
   hud: MinecraftHudState;
@@ -512,19 +513,15 @@ export function Hud({
                 {/* Item representation */}
                 {slot && def ? (
                   <div className="relative flex flex-col items-center justify-center">
-                    <div
-                      className="relative h-5 w-5 sm:h-6 sm:w-6 overflow-hidden rounded-xs shadow-sm"
-                      style={{
-                        backgroundColor: def.color || "#888888",
-                        border: "1px solid rgba(0,0,0,0.4)",
-                      }}
-                    >
-                      {slot.enchantments && Object.keys(slot.enchantments).length > 0 && (
-                        <div className="absolute inset-0 animate-pulse bg-gradient-to-tr from-purple-600/60 via-fuchsia-400/50 to-cyan-400/40" />
-                      )}
+                    <div className="relative flex items-center justify-center">
+                      <ItemIcon
+                        item={slot.item}
+                        size={28}
+                        enchanted={!!(slot.enchantments && Object.keys(slot.enchantments).length > 0)}
+                      />
                     </div>
                     {slot.count > 1 && (
-                      <span className="absolute bottom-0.5 right-1 text-[9px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
+                      <span className="absolute -bottom-1 -right-1 text-[9px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
                         {slot.count}
                       </span>
                     )}

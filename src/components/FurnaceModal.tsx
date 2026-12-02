@@ -6,6 +6,7 @@ import {
   type ItemId,
 } from "@/game/blocks";
 import type { FurnaceData } from "@/game/storage";
+import { ItemIcon } from "./ItemIcon";
 
 interface FurnaceModalProps {
   isOpen: boolean;
@@ -209,10 +210,7 @@ export function FurnaceModal({
               >
                 {data.input ? (
                   <div className="flex flex-col items-center justify-center">
-                    <div
-                      className="h-6 w-6 rounded-xs shadow-xs"
-                      style={{ backgroundColor: ITEMS[data.input.item]?.color || "#888888" }}
-                    />
+                    <ItemIcon item={data.input.item} size={26} />
                     <span className="absolute bottom-0 right-1 text-[8px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                       {data.input.count}
                     </span>
@@ -259,10 +257,7 @@ export function FurnaceModal({
               >
                 {data.fuel ? (
                   <div className="flex flex-col items-center justify-center">
-                    <div
-                      className="h-6 w-6 rounded-xs shadow-xs"
-                      style={{ backgroundColor: ITEMS[data.fuel.item]?.color || "#888888" }}
-                    />
+                    <ItemIcon item={data.fuel.item} size={26} />
                     <span className="absolute bottom-0 right-1 text-[8px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                       {data.fuel.count}
                     </span>
@@ -300,10 +295,7 @@ export function FurnaceModal({
             >
               {data.output ? (
                 <div className="flex flex-col items-center justify-center">
-                  <div
-                    className="h-8 w-8 rounded-xs shadow-xs"
-                    style={{ backgroundColor: ITEMS[data.output.item]?.color || "#888888" }}
-                  />
+                  <ItemIcon item={data.output.item} size={32} />
                   <span className="absolute bottom-1 right-1.5 text-[9px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
                     {data.output.count}
                   </span>
@@ -333,10 +325,7 @@ export function FurnaceModal({
                 >
                   {slot && def && (
                     <div className="flex flex-col items-center justify-center pointer-events-none">
-                      <div
-                        className="h-4 w-4 rounded-xs shadow-xs"
-                        style={{ backgroundColor: def.color || "#888888" }}
-                      />
+                      <ItemIcon item={slot.item} size={20} />
                       <span className="absolute bottom-0 right-0.5 text-[7px] font-bold text-white drop-shadow">
                         {slot.count}
                       </span>
@@ -360,10 +349,7 @@ export function FurnaceModal({
                   className="relative flex h-8 w-8 items-center justify-center border border-[#373737] bg-[#757575] hover:bg-[#888888] rounded-xs"
                   title={`${def?.name || id}: click to deposit`}
                 >
-                  <div
-                    className="h-4 w-4 rounded-xs"
-                    style={{ backgroundColor: def?.color || "#888888" }}
-                  />
+                  <ItemIcon item={id as ItemId} size={20} />
                   <span className="absolute bottom-0 right-0.5 text-[7px] font-bold text-white drop-shadow">
                     {count}
                   </span>

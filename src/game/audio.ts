@@ -107,7 +107,7 @@ export class GameAudio {
     src.start(ctx.currentTime + delay);
   }
 
-  hit(sound: string) {
+  hit(sound = "stone") {
     const freq = sound === "stone" ? 560 : sound === "wood" ? 380 : sound === "glass" ? 1600 : 480;
     this.noise(0.055, 0.08, freq, 1.4);
     this.tone(freq * 0.42, 0.045, { type: "triangle", vol: 0.055, slide: freq * 0.28 });
@@ -1072,7 +1072,18 @@ export class GameAudio {
     gain.connect(master);
     osc.start(t0);
     osc.stop(t0 + 0.36);
-    this.noiseBurst({ duration: 0.25, gain: 0.25, freq: 800, type: "bandpass" });
+    this.noise(0.25, 0.22, 800, 1.1);
+  }
+
+  critHit() {
+    this.noise(0.08, 0.2, 1800, 1.5);
+    this.tone(420, 0.12, { type: "triangle", vol: 0.16, slide: 140 });
+    this.tone(880, 0.09, { type: "sine", vol: 0.12, slide: 360 });
+  }
+
+  blazeShoot() {
+    this.noise(0.18, 0.18, 520, 1.2);
+    this.tone(240, 0.22, { type: "sawtooth", vol: 0.14, slide: 680 });
   }
 
   elytraWhoosh(speedNorm: number) {

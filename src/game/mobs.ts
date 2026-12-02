@@ -3,7 +3,7 @@ import { type InfiniteWorld } from "./world";
 import { BLOCK, BLOCK_DEFS, type ItemId, type VillagerProfession, type VillagerTrade, getVillagerTrades } from "./blocks";
 import { type GameAudio } from "./audio";
 
-export type MobType = "zombie" | "skeleton" | "creeper" | "pig" | "cow" | "sheep" | "pigman" | "ghast" | "villager" | "enderman" | "iron_golem" | "spider";
+export type MobType = "zombie" | "skeleton" | "creeper" | "pig" | "cow" | "sheep" | "pigman" | "ghast" | "villager" | "enderman" | "iron_golem" | "spider" | "blaze";
 
 export interface MobEntity {
   id: string;
@@ -46,8 +46,16 @@ export interface MobEntity {
     legBR?: THREE.Object3D;
     tentacles?: THREE.Object3D[];
     spiderLegs?: THREE.Object3D[];
+    blazeRods?: THREE.Object3D[];
   };
   originalColors: Map<THREE.Mesh, THREE.Color>;
+}
+
+export interface FireballEntity {
+  mesh: THREE.Mesh;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  life: number;
 }
 
 export interface ArrowEntity {
@@ -73,6 +81,7 @@ export class MobManager {
   mobs: MobEntity[] = [];
   arrows: ArrowEntity[] = [];
   pearls: EnderPearlEntity[] = [];
+  fireballs: FireballEntity[] = [];
   spawnTimer = 0;
 
   // Shared Materials
@@ -127,6 +136,10 @@ export class MobManager {
   private matSpiderAbdomen = new THREE.MeshLambertMaterial({ color: 0x18181b });
   private matSpiderEyes = new THREE.MeshLambertMaterial({ color: 0xef4444, emissive: 0x991b1b });
   private matSpiderLegs = new THREE.MeshLambertMaterial({ color: 0x3f3f46 });
+  private matBlazeCore = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0xd97706 });
+  private matBlazeSmoke = new THREE.MeshLambertMaterial({ color: 0x451a03 });
+  private matBlazeRod = new THREE.MeshLambertMaterial({ color: 0xfbbf24, emissive: 0xb45309 });
+  private matFireball = new THREE.MeshLambertMaterial({ color: 0xff6b00, emissive: 0xff4500 });
 
   constructor(world: InfiniteWorld, scene: THREE.Scene, audio: GameAudio) {
     this.world = world;
@@ -203,6 +216,11 @@ export class MobManager {
       case "spider":
         limbs = this.buildSpiderModel(group, originalColors);
         maxHealth = 16;
+        isHostile = true;
+        break;
+      case "blaze":
+        limbs = this.buildBlazeModel(group, originalColors);
+        maxHealth = 20;
         isHostile = true;
         break;
     }
@@ -874,6 +892,51 @@ export class MobManager {
     return { head, body, spiderLegs };
   }
 
+  private buildBlazeModel(group: THREE.Group, colors: Map<THREE.Mesh, THREE.Color>) {
+    // Glowing fiery head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), this.matBlazeCore);
+    head.position.set(0, 1.45, 0);
+    this.registerMesh(head, colors);
+    group.add(head);
+
+    // Bright yellow-white eyes
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.03), this.matBlazeRod);
+    eyeL.position.set(-0.12, 1.48, 0.24);
+    group.add(eyeL);
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.03), this.matBlazeRod);
+    eyeR.position.set(0.12, 1.48, 0.24);
+    group.add(eyeR);
+
+    // Dark smoky core spine
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), this.matBlazeSmoke);
+    body.position.set(0, 0.9, 0);
+    this.registerMesh(body, colors);
+    group.add(body);
+
+    // 12 Orbiting golden Blaze Rods in 3 rings
+    const blazeRods: THREE.Object3D[] = [];
+    const rodGeo = new THREE.BoxGeometry(0.09, 0.44, 0.09);
+    for (let i = 0; i < 12; i++) {
+      const pivot = new THREE.Group();
+      const ring = Math.floor(i / 4); // 0, 1, 2
+      const radius = ring === 0 ? 0.56 : ring === 1 ? 0.42 : 0.28;
+      const yPos = ring === 0 ? 1.25 : ring === 1 ? 0.95 : 0.65;
+      const angle = ((i % 4) / 4) * Math.PI * 2 + ring * 0.4;
+
+      pivot.position.set(0, yPos, 0);
+      pivot.rotation.y = angle;
+
+      const rod = new THREE.Mesh(rodGeo, this.matBlazeRod);
+      rod.position.set(radius, 0, 0);
+      this.registerMesh(rod, colors);
+      pivot.add(rod);
+      group.add(pivot);
+      blazeRods.push(pivot);
+    }
+
+    return { head, body, blazeRods };
+  }
+
   teleportEnderman(mob: MobEntity, nearPos?: THREE.Vector3): boolean {
     const center = nearPos || mob.pos;
     for (let attempts = 0; attempts < 20; attempts++) {
@@ -992,11 +1055,12 @@ export class MobManager {
     dt: number,
     playerPos: THREE.Vector3,
     isDay: boolean,
-    onPlayerDamage: (dmg: number) => void,
+    onPlayerDamage: (dmg: number, isFire?: boolean) => void,
     onMobDefeated: (drops: Array<{ item: ItemId; count: number }>, pos: THREE.Vector3, xp: number) => void,
     onExplosion: (x: number, y: number, z: number) => void,
     playerLookDir?: THREE.Vector3,
     onPlayerTeleport?: (pos: THREE.Vector3) => void,
+    onArrowExtraHit?: (pos: THREE.Vector3, damage: number) => boolean,
   ) {
     // 1) Natural Mob Spawning around player (up to 16 active mobs)
     this.spawnTimer += dt;
@@ -1065,6 +1129,49 @@ export class MobManager {
           const tentTime = performance.now() * 0.005;
           mob.limbs.tentacles.forEach((tent, idx) => {
             tent.rotation.x = Math.sin(tentTime + idx * 0.7) * 0.25;
+          });
+        }
+        continue;
+      }
+
+      // Blaze Floating & Fireball Attack AI
+      if (mob.type === "blaze") {
+        mob.attackCooldown -= dt;
+        const groundY = this.findGroundBelow(mob.pos.x, mob.pos.y, mob.pos.z);
+        const targetHeight = groundY + 1.4 + Math.sin(performance.now() * 0.003 + mob.pos.x) * 0.45;
+        mob.vel.y = (targetHeight - mob.pos.y) * 2.5;
+        if (distToPlayer < 22) {
+          const dir = playerPos.clone().sub(mob.pos).normalize();
+          mob.yaw = Math.atan2(dir.x, dir.z);
+          const approachSpeed = distToPlayer > 7 ? 2.2 : distToPlayer < 4 ? -1.4 : 0;
+          mob.vel.x = dir.x * approachSpeed;
+          mob.vel.z = dir.z * approachSpeed;
+          if (mob.attackCooldown <= 0) {
+            mob.attackCooldown = 2.6;
+            const fOrigin = mob.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+            const fDir = playerPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(fOrigin).normalize();
+            const fMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), this.matFireball);
+            fMesh.position.copy(fOrigin);
+            this.scene.add(fMesh);
+            this.fireballs.push({
+              mesh: fMesh,
+              pos: fOrigin,
+              vel: fDir.multiplyScalar(14),
+              life: 0,
+            });
+            this.audio.blazeShoot();
+          }
+        } else {
+          mob.vel.x *= 0.9;
+          mob.vel.z *= 0.9;
+        }
+        mob.pos.addScaledVector(mob.vel, dt);
+        mob.group.position.copy(mob.pos);
+        mob.group.rotation.y = mob.yaw;
+        if (mob.limbs.blazeRods) {
+          mob.limbs.blazeRods.forEach((rodPivot, idx) => {
+            const speed = idx < 4 ? 3.2 : idx < 8 ? -4.2 : 5.5;
+            rodPivot.rotation.y += dt * speed;
           });
         }
         continue;
@@ -1355,6 +1462,11 @@ export class MobManager {
 
       // Check collision against Mobs (if shot by Player)
       if (arr.shooter === "player") {
+        if (onArrowExtraHit && onArrowExtraHit(nextPos, 9)) {
+          this.scene.remove(arr.mesh);
+          this.arrows.splice(i, 1);
+          continue;
+        }
         let hitMob = false;
         for (const mob of this.mobs) {
           if (!mob.dead && nextPos.distanceTo(mob.pos.clone().add(new THREE.Vector3(0, 0.9, 0))) < 0.85) {
@@ -1374,8 +1486,43 @@ export class MobManager {
       arr.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), arr.vel.clone().normalize());
     }
 
+    // 3.5) Update Blaze Fireballs
+    for (let i = this.fireballs.length - 1; i >= 0; i--) {
+      const fb = this.fireballs[i];
+      fb.life += dt;
+      fb.pos.addScaledVector(fb.vel, dt);
+      fb.mesh.position.copy(fb.pos);
+      fb.mesh.rotation.x += dt * 8;
+      fb.mesh.rotation.y += dt * 10;
+
+      const b = this.world.getBlock(Math.floor(fb.pos.x), Math.floor(fb.pos.y), Math.floor(fb.pos.z));
+      if (fb.life > 4.0 || (b !== BLOCK.AIR && BLOCK_DEFS[b]?.solid)) {
+        this.scene.remove(fb.mesh);
+        this.fireballs.splice(i, 1);
+        continue;
+      }
+
+      if (fb.pos.distanceTo(playerPos.clone().add(new THREE.Vector3(0, 0.9, 0))) < 0.85) {
+        onPlayerDamage(5, true);
+        this.scene.remove(fb.mesh);
+        this.fireballs.splice(i, 1);
+      }
+    }
+
     // 4) Update Ender Pearls
     this.updatePearls(dt, onPlayerTeleport);
+  }
+
+  private findGroundBelow(x: number, y: number, z: number): number {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    for (let cy = Math.min(60, Math.floor(y)); cy >= 2; cy--) {
+      const b = this.world.getBlock(ix, cy, iz);
+      if (b !== BLOCK.AIR && b !== BLOCK.LAVA && b !== BLOCK.WATER) {
+        return cy + 1;
+      }
+    }
+    return 18;
   }
 
   // --------------------------------------------------------------------------
@@ -1459,11 +1606,14 @@ export class MobManager {
           break;
         case "iron_golem":
           drops.push({ item: "iron_ingot", count: 3 + Math.floor(Math.random() * 3) });
-          drops.push({ item: "poppy", count: 1 + Math.floor(Math.random() * 2) });
+          drops.push({ item: "block_poppy", count: 1 + Math.floor(Math.random() * 2) });
           break;
         case "spider":
           drops.push({ item: "string", count: 1 + Math.floor(Math.random() * 2) });
           if (Math.random() < 0.6) drops.push({ item: "spider_eye", count: 1 });
+          break;
+        case "blaze":
+          drops.push({ item: "blaze_rod", count: 1 + (Math.random() < 0.5 ? 1 : 0) });
           break;
       }
 
@@ -1473,8 +1623,10 @@ export class MobManager {
         mob.type === "creeper" ||
         mob.type === "pigman" ||
         mob.type === "ghast" ||
+        mob.type === "spider" ||
+        mob.type === "blaze" ||
         mob.type === "enderman";
-      const xp = isHostile ? 5 : 2;
+      const xp = mob.type === "blaze" ? 10 : isHostile ? 5 : 2;
       onMobDefeated(drops.filter((d) => d.count > 0), mob.pos.clone(), xp);
     }
   }
@@ -1627,6 +1779,24 @@ export class MobManager {
   }
 
   private tryNaturalSpawn(playerPos: THREE.Vector3, isDay: boolean) {
+    if (this.world.dimension === "the_end") {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 12 + Math.random() * 24;
+      const sx = Math.floor(playerPos.x + Math.cos(angle) * dist);
+      const sz = Math.floor(playerPos.z + Math.sin(angle) * dist);
+      for (let y = 50; y >= 25; y--) {
+        const b = this.world.getBlock(sx, y, sz);
+        const above1 = this.world.getBlock(sx, y + 1, sz);
+        const above2 = this.world.getBlock(sx, y + 2, sz);
+        const above3 = this.world.getBlock(sx, y + 3, sz);
+        if ((b === BLOCK.END_STONE || b === BLOCK.OBSIDIAN) && above1 === BLOCK.AIR && above2 === BLOCK.AIR && above3 === BLOCK.AIR) {
+          this.spawnMob("enderman", sx + 0.5, y + 1.05, sz + 0.5);
+          break;
+        }
+      }
+      return;
+    }
+
     if (this.world.dimension === "nether") {
       const angle = Math.random() * Math.PI * 2;
       const dist = 14 + Math.random() * 20;
@@ -1638,9 +1808,11 @@ export class MobManager {
         const above2 = this.world.getBlock(sx, y + 2, sz);
         if (b !== BLOCK.AIR && b !== BLOCK.LAVA && above1 === BLOCK.AIR && above2 === BLOCK.AIR) {
           const r = Math.random();
-          if (r < 0.65) {
+          if (r < 0.45) {
             this.spawnMob("pigman", sx + 0.5, y + 1.05, sz + 0.5);
-          } else if (r < 0.85) {
+          } else if (r < 0.78) {
+            this.spawnMob("blaze", sx + 0.5, y + 1.6, sz + 0.5);
+          } else if (r < 0.93) {
             this.spawnMob("ghast", sx + 0.5, Math.min(45, y + 5), sz + 0.5);
           } else {
             this.spawnMob("enderman", sx + 0.5, y + 1.05, sz + 0.5);
@@ -1693,5 +1865,9 @@ export class MobManager {
       this.scene.remove(p.mesh);
     }
     this.pearls = [];
+    for (const fb of this.fireballs) {
+      this.scene.remove(fb.mesh);
+    }
+    this.fireballs = [];
   }
 }

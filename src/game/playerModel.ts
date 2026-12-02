@@ -26,6 +26,8 @@ export class PlayerCharacterModel {
   rightLeggingMesh: THREE.Mesh;
   leftBootMesh: THREE.Mesh;
   rightBootMesh: THREE.Mesh;
+  leftElytraWing: THREE.Mesh;
+  rightElytraWing: THREE.Mesh;
 
   // Held item mount
   handItemMount: THREE.Group;
@@ -122,6 +124,21 @@ export class PlayerCharacterModel {
     this.chestplateMesh = new THREE.Mesh(chestGeo, chestMat);
     this.chestplateMesh.visible = false;
     this.torsoGroup.add(this.chestplateMesh);
+
+    // Elytra Wings (mounted on back of torso)
+    const wingMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const wingGeo = new THREE.BoxGeometry(0.24, 0.68, 0.06);
+    this.leftElytraWing = new THREE.Mesh(wingGeo, wingMat);
+    this.leftElytraWing.position.set(0.14, 0.0, -0.16);
+    this.leftElytraWing.rotation.z = -0.12;
+    this.leftElytraWing.visible = false;
+    this.torsoGroup.add(this.leftElytraWing);
+
+    this.rightElytraWing = new THREE.Mesh(wingGeo, wingMat);
+    this.rightElytraWing.position.set(-0.14, 0.0, -0.16);
+    this.rightElytraWing.rotation.z = 0.12;
+    this.rightElytraWing.visible = false;
+    this.torsoGroup.add(this.rightElytraWing);
 
     this.group.add(this.torsoGroup);
 
@@ -248,11 +265,19 @@ export class PlayerCharacterModel {
     }
 
     // Chest
-    if (armor.chest) {
+    if (armor.chest === "elytra") {
+      this.chestplateMesh.visible = false;
+      this.leftShoulderMesh.visible = false;
+      this.rightShoulderMesh.visible = false;
+      this.leftElytraWing.visible = true;
+      this.rightElytraWing.visible = true;
+    } else if (armor.chest) {
       const c = getArmorColor(armor.chest);
       this.chestplateMesh.visible = true;
       this.leftShoulderMesh.visible = true;
       this.rightShoulderMesh.visible = true;
+      this.leftElytraWing.visible = false;
+      this.rightElytraWing.visible = false;
       (this.chestplateMesh.material as THREE.MeshLambertMaterial).color.setHex(c);
       (this.leftShoulderMesh.material as THREE.MeshLambertMaterial).color.setHex(c);
       (this.rightShoulderMesh.material as THREE.MeshLambertMaterial).color.setHex(c);
@@ -260,6 +285,8 @@ export class PlayerCharacterModel {
       this.chestplateMesh.visible = false;
       this.leftShoulderMesh.visible = false;
       this.rightShoulderMesh.visible = false;
+      this.leftElytraWing.visible = false;
+      this.rightElytraWing.visible = false;
     }
 
     // Legs
@@ -303,7 +330,20 @@ export class PlayerCharacterModel {
 
     const group = new THREE.Group();
 
-    if (def.category === "tool" && def.tool) {
+    if (def.id === "shield") {
+      const plank = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.54, 0.05),
+        new THREE.MeshLambertMaterial({ color: 0x8a5a3a }),
+      );
+      plank.position.set(0, 0.12, 0);
+      group.add(plank);
+      const boss = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.14, 0.07),
+        new THREE.MeshLambertMaterial({ color: 0xb0b8c4 }),
+      );
+      boss.position.set(0, 0.12, 0);
+      group.add(boss);
+    } else if (def.category === "tool" && def.tool) {
       // Handle
       const handle = new THREE.Mesh(
         new THREE.BoxGeometry(0.04, 0.44, 0.04),
@@ -350,9 +390,28 @@ export class PlayerCharacterModel {
     this.handItemMount.add(group);
   }
 
-  animate(isMoving: boolean, walkBob: number, swingAnim: number, pitch: number) {
+  animate(isMoving: boolean, walkBob: number, swingAnim: number, pitch: number, isGliding = false) {
     // Head pitch
     this.headGroup.rotation.x = Math.max(-1.1, Math.min(1.1, pitch));
+
+    if (isGliding) {
+      this.group.rotation.x = 1.25;
+      this.leftElytraWing.rotation.z = -1.05;
+      this.rightElytraWing.rotation.z = 1.05;
+      this.leftElytraWing.position.set(0.32, 0.05, -0.18);
+      this.rightElytraWing.position.set(-0.32, 0.05, -0.18);
+      this.leftLegGroup.rotation.x = 0.25;
+      this.rightLegGroup.rotation.x = 0.25;
+      this.leftArmGroup.rotation.x = 0.35;
+      this.rightArmGroup.rotation.x = 0.35;
+      return;
+    } else {
+      this.group.rotation.x = 0;
+      this.leftElytraWing.rotation.z = -0.12;
+      this.rightElytraWing.rotation.z = 0.12;
+      this.leftElytraWing.position.set(0.14, 0.0, -0.16);
+      this.rightElytraWing.position.set(-0.14, 0.0, -0.16);
+    }
 
     // Walking animation for limbs
     if (isMoving) {
