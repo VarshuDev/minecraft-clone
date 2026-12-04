@@ -150,6 +150,8 @@ export class GameEngine {
   currentDimension: "overworld" | "nether" | "the_end" = "overworld";
   dragon: EnderDragonBoss | null = null;
   isShieldBlocking = false;
+  isBowCharging = false;
+  bowCharge = 0;
   isVictory = false;
   portalTimer = 0;
   portalCooldown = 0;
@@ -443,6 +445,16 @@ export class GameEngine {
 
     // Initial Chunk Load
     this.updateLoadedChunks(true);
+
+    // Spawn a starter Wild Wolf nearby in the Overworld so players meet WolfCraft companions early
+    if (this.currentDimension === "overworld") {
+      const wx = Math.floor(this.player.pos.x + 3);
+      const wz = Math.floor(this.player.pos.z - 6);
+      const wy = this.world.getBiomeAt(wx, wz).height;
+      if (wy > 21) {
+        this.mobManager.spawnMob("wolf", wx + 0.5, wy + 1.05, wz + 0.5);
+      }
+    }
 
     // Start Loop
     this.loop = this.loop.bind(this);
@@ -1554,12 +1566,17 @@ export class GameEngine {
         this.isMining = true;
         this.mineHitTimer = 0;
       } else if (e.button === 2) {
-        // Right click: interact / place / shield block
+        // Right click: interact / place / shield block / bow charge
         e.preventDefault();
         const held = this.getHeldItem();
         if (held?.item === "shield") {
           this.isShieldBlocking = true;
           this.swingAnim = 0.2;
+          return;
+        }
+        if (held?.item === "bow" && (this.save.gameMode === "creative" || this.hasItem("arrow"))) {
+          this.isBowCharging = true;
+          this.bowCharge = 0.15;
           return;
         }
         this.handleRightClick();
@@ -1573,6 +1590,23 @@ export class GameEngine {
         this.crackMesh.visible = false;
       } else if (e.button === 2) {
         this.isShieldBlocking = false;
+        if (this.isBowCharging) {
+          const charge = this.bowCharge;
+          this.isBowCharging = false;
+          this.bowCharge = 0;
+          const held = this.getHeldItem();
+          if (held?.item === "bow" && (this.save.gameMode === "creative" || this.hasItem("arrow"))) {
+            if (this.save.gameMode === "survival") {
+              this.consumeItem("arrow", 1);
+            }
+            const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+            const origin = this.camera.position.clone().add(rayDir.clone().multiplyScalar(0.4));
+            const speed = 18 + charge * 22;
+            this.mobManager.shootArrow(origin, rayDir, "player", speed);
+            this.audio.bowShoot();
+            this.swingAnim = 0.55;
+          }
+        }
       }
     };
 
@@ -1953,6 +1987,47 @@ export class GameEngine {
           text: msg,
           type: "command",
         });
+        return { success: true, message: msg };
+      }
+
+      case "summon": {
+        const mobName = (args[0] || "wolf").toLowerCase() as MobEntity["type"];
+        const valid: MobEntity["type"][] = [
+          "wolf",
+          "zombie",
+          "skeleton",
+          "creeper",
+          "pig",
+          "cow",
+          "sheep",
+          "villager",
+          "iron_golem",
+          "enderman",
+          "spider",
+          "blaze",
+          "pigman",
+          "ghast",
+        ];
+        if (!valid.includes(mobName)) {
+          const err = `Unknown mob '${args[0]}'. Try: wolf, pig, cow, sheep, zombie, skeleton, creeper, villager, iron_golem`;
+          this.callbacks.onChatMessage?.({
+            id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            text: err,
+            type: "error",
+          });
+          return { success: false, message: err };
+        }
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0).normalize();
+        const sx = this.player.pos.x + fwd.x * 3.5;
+        const sz = this.player.pos.z + fwd.z * 3.5;
+        this.mobManager.spawnMob(mobName, sx, this.player.pos.y + 0.5, sz);
+        const msg = `Summoned ${mobName} ahead of Steve.`;
+        this.callbacks.onChatMessage?.({
+          id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          text: msg,
+          type: "command",
+        });
+        this.callbacks.onNotification?.(msg);
         return { success: true, message: msg };
       }
 
@@ -2583,16 +2658,53 @@ export class GameEngine {
       }
     }
 
-    // 2.7) Mob interaction (Villager Trading)
+    // 2.7) Mob interaction (Villager Trading & Wolf Taming / Commands)
     const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const origin = this.camera.position.clone();
-    const clickedVillager = this.mobManager.interactRaycast(origin, rayDir);
-    if (clickedVillager) {
+    const clickedMob = this.mobManager.interactRaycast(origin, rayDir);
+    if (clickedMob?.type === "wolf") {
+      if (!clickedMob.tamed && held?.item === "bone") {
+        if (this.save.gameMode === "survival") {
+          this.consumeHeldItem(1);
+        }
+        this.swingAnim = 0.45;
+        if (this.mobManager.tameWolf(clickedMob)) {
+          this.spawnBlockShards(clickedMob.pos.x - 0.5, clickedMob.pos.y + 0.7, clickedMob.pos.z - 0.5, ["#ef4444", "#fca5a5", "#ffffff"], 12);
+          this.callbacks.onNotification?.("You tamed a loyal Wolf! Right-click to Sit / Follow.");
+        } else {
+          this.spawnBlockShards(clickedMob.pos.x - 0.5, clickedMob.pos.y + 0.7, clickedMob.pos.z - 0.5, ["#374151", "#6b7280"], 6);
+          this.audio.wolfBark();
+        }
+        return;
+      }
+      if (clickedMob.tamed) {
+        if (
+          (held?.item === "raw_porkchop" ||
+            held?.item === "cooked_porkchop" ||
+            held?.item === "raw_beef" ||
+            held?.item === "cooked_beef") &&
+          clickedMob.health < clickedMob.maxHealth
+        ) {
+          if (this.save.gameMode === "survival") this.consumeHeldItem(1);
+          clickedMob.health = Math.min(clickedMob.maxHealth, clickedMob.health + 6);
+          this.audio.eatChomp();
+          this.spawnBlockShards(clickedMob.pos.x - 0.5, clickedMob.pos.y + 0.7, clickedMob.pos.z - 0.5, ["#ef4444", "#f87171"], 8);
+          this.swingAnim = 0.4;
+          return;
+        }
+        clickedMob.sitting = !clickedMob.sitting;
+        this.audio.wolfBark();
+        this.callbacks.onNotification?.(clickedMob.sitting ? "Wolf is sitting." : "Wolf is following you!");
+        this.swingAnim = 0.35;
+        return;
+      }
+    }
+    if (clickedMob?.type === "villager") {
       if (this.isPointerLocked) document.exitPointerLock();
       this.audio.villagerHrmm();
-      const toPlayer = this.player.pos.clone().sub(clickedVillager.pos);
-      clickedVillager.yaw = Math.atan2(toPlayer.x, toPlayer.z);
-      this.callbacks.onOpenTrading?.(clickedVillager);
+      const toPlayer = this.player.pos.clone().sub(clickedMob.pos);
+      clickedMob.yaw = Math.atan2(toPlayer.x, toPlayer.z);
+      this.callbacks.onOpenTrading?.(clickedMob);
       return;
     }
 
@@ -4275,8 +4387,19 @@ export class GameEngine {
       const eyePos = new THREE.Vector3(this.player.pos.x, eyeY, this.player.pos.z);
 
       this.hurtTilt = THREE.MathUtils.lerp(this.hurtTilt, 0, Math.min(1, dt * 10));
+      if (this.isBowCharging) {
+        if (this.getHeldItem()?.item !== "bow") {
+          this.isBowCharging = false;
+          this.bowCharge = 0;
+        } else {
+          this.bowCharge = Math.min(1, this.bowCharge + dt * 1.15);
+        }
+      }
       const hSpeedNow = Math.hypot(this.player.vel.x, this.player.vel.z);
-      const targetFov = this.settings.fov + (this.isGliding ? 11 : this.player.sprinting && hSpeedNow > 4.5 ? 7 : 0);
+      const targetFov =
+        this.settings.fov +
+        (this.isGliding ? 11 : this.player.sprinting && hSpeedNow > 4.5 ? 7 : 0) -
+        (this.isBowCharging ? this.bowCharge * 10 : 0);
       if (Math.abs(this.currentFov - targetFov) > 0.05) {
         this.currentFov = THREE.MathUtils.lerp(this.currentFov, targetFov, Math.min(1, dt * 8));
         this.camera.fov = this.currentFov;
@@ -4399,6 +4522,11 @@ export class GameEngine {
       if (this.isShieldBlocking) {
         this.viewmodelGroup.position.set(-0.18, 0.08 + idleBreath, 0.06);
         this.viewmodelGroup.rotation.set(0.05, 0.35, 0.12);
+      } else if (this.isBowCharging) {
+        const pull = this.bowCharge;
+        const shake = pull > 0.85 ? (Math.random() - 0.5) * 0.004 : 0;
+        this.viewmodelGroup.position.set(-0.04 + shake, 0.03 + pull * 0.04 + shake, pull * 0.14);
+        this.viewmodelGroup.rotation.set(0.08 * pull, 0.15 * pull, -0.06 * pull);
       } else if (this.swingAnim > 0) {
         this.viewmodelGroup.position.set(walkSwayX, -walkSwayY, 0);
         this.swingAnim = Math.max(0, this.swingAnim - dt * 3.5);

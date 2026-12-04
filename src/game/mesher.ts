@@ -228,6 +228,18 @@ function emitCactus(buf: MeshBuf, x: number, y: number, z: number, tileSet: Bloc
   emitBox(buf, x + 0.0625, y, z + 0.0625, x + 0.9375, y + 1, z + 0.9375, tileSet, 1.0);
 }
 
+function emitBed(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  // 4 wooden corner legs
+  emitBox(buf, x, y, z, x + 0.19, y + 0.2, z + 0.19, tileSet, 0.85);
+  emitBox(buf, x + 0.81, y, z, x + 1, y + 0.2, z + 0.19, tileSet, 0.85);
+  emitBox(buf, x, y, z + 0.81, x + 0.19, y + 0.2, z + 1, tileSet, 0.85);
+  emitBox(buf, x + 0.81, y, z + 0.81, x + 1, y + 0.2, z + 1, tileSet, 0.85);
+  // Mattress & blanket
+  emitBox(buf, x, y + 0.2, z, x + 1, y + 0.56, z + 1, tileSet, 1.0);
+  // Raised pillow slab at head end
+  emitBox(buf, x + 0.08, y + 0.56, z + 0.06, x + 0.92, y + 0.65, z + 0.36, tileSet, 1.25);
+}
+
 function emitCross(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap, height = 0.95) {
   const uv = tileSet.side;
   for (let flip = 0; flip < 2; flip++) {
@@ -360,6 +372,11 @@ export function buildChunkGeometries(
           continue;
         }
 
+        if (b === BLOCK.BED) {
+          emitBed(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
         if (def.isFlower) {
           emitCross(opaqueBuf, wx, y, wz, tileSet);
           continue;
@@ -418,13 +435,11 @@ export function buildChunkGeometries(
           const aoLevels: [number, number, number, number] = [3, 3, 3, 3];
           const vc = opaqueBuf.vCount;
           const height =
-            b === BLOCK.BED
-              ? 0.56
-              : b === BLOCK.FARMLAND || b === BLOCK.FARMLAND_MOIST
-                ? 0.9375
-                : b === BLOCK.ENCHANTING_TABLE
-                  ? 0.75
-                  : 1.0;
+            b === BLOCK.FARMLAND || b === BLOCK.FARMLAND_MOIST
+              ? 0.9375
+              : b === BLOCK.ENCHANTING_TABLE
+                ? 0.75
+                : 1.0;
           const isEmissiveBlock =
             b === BLOCK.LAVA ||
             b === BLOCK.NETHER_PORTAL ||

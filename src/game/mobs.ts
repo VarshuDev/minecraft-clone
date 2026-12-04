@@ -3,13 +3,15 @@ import { type InfiniteWorld } from "./world";
 import { BLOCK, BLOCK_DEFS, type ItemId, type VillagerProfession, type VillagerTrade, getVillagerTrades } from "./blocks";
 import { type GameAudio } from "./audio";
 
-export type MobType = "zombie" | "skeleton" | "creeper" | "pig" | "cow" | "sheep" | "pigman" | "ghast" | "villager" | "enderman" | "iron_golem" | "spider" | "blaze";
+export type MobType = "zombie" | "skeleton" | "creeper" | "pig" | "cow" | "sheep" | "wolf" | "pigman" | "ghast" | "villager" | "enderman" | "iron_golem" | "spider" | "blaze";
 
 export interface MobEntity {
   id: string;
   type: MobType;
   profession?: VillagerProfession;
   trades?: VillagerTrade[];
+  tamed?: boolean;
+  sitting?: boolean;
   group: THREE.Group;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
@@ -47,6 +49,8 @@ export interface MobEntity {
     tentacles?: THREE.Object3D[];
     spiderLegs?: THREE.Object3D[];
     blazeRods?: THREE.Object3D[];
+    tail?: THREE.Object3D;
+    collar?: THREE.Object3D;
   };
   originalColors: Map<THREE.Mesh, THREE.Color>;
 }
@@ -168,6 +172,10 @@ export class MobManager {
   private matBlazeSmoke = new THREE.MeshLambertMaterial({ color: 0x451a03 });
   private matBlazeRod = new THREE.MeshLambertMaterial({ color: 0xfbbf24, emissive: 0xb45309 });
   private matFireball = new THREE.MeshLambertMaterial({ color: 0xff6b00, emissive: 0xff4500 });
+  private matWolfFur = this.makeMobMat(["#d1d5db", "#c5cad3", "#e2e5ea", "#b8bfc9"], 216);
+  private matWolfMane = this.makeMobMat(["#9ca3af", "#8b929e", "#aeb5c0", "#767d89"], 217);
+  private matWolfDark = new THREE.MeshLambertMaterial({ color: 0x262626 });
+  private matWolfCollar = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
 
   constructor(world: InfiniteWorld, scene: THREE.Scene, audio: GameAudio) {
     this.world = world;
@@ -250,6 +258,11 @@ export class MobManager {
         limbs = this.buildBlazeModel(group, originalColors);
         maxHealth = 20;
         isHostile = true;
+        break;
+      case "wolf":
+        limbs = this.buildWolfModel(group, originalColors);
+        maxHealth = 8;
+        isHostile = false;
         break;
     }
 
@@ -645,6 +658,98 @@ export class MobManager {
     group.add(legBR);
 
     return { head, body, legFL, legFR, legBL, legBR };
+  }
+
+  private buildWolfModel(group: THREE.Group, colors: Map<THREE.Mesh, THREE.Color>) {
+    // Sleek grey/white fur body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.62), this.matWolfFur);
+    body.position.set(0, 0.44, -0.06);
+    this.registerMesh(body, colors);
+    group.add(body);
+
+    // Fluffier shoulder mane collar base
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.28), this.matWolfMane);
+    mane.position.set(0, 0.48, 0.24);
+    this.registerMesh(mane, colors);
+    group.add(mane);
+
+    // Tamed red collar (toggled visible when tamed!)
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 0.08), this.matWolfCollar);
+    collar.position.set(0, 0.48, 0.37);
+    collar.visible = false;
+    group.add(collar);
+
+    // Head Group
+    const head = new THREE.Group();
+    head.position.set(0, 0.56, 0.46);
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.32), this.matWolfFur);
+    this.registerMesh(skull, colors);
+    head.add(skull);
+
+    // Snout & black nose tip
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.22), this.matWolfFur);
+    snout.position.set(0, -0.05, 0.22);
+    this.registerMesh(snout, colors);
+    head.add(snout);
+
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), this.matWolfDark);
+    nose.position.set(0, -0.02, 0.33);
+    head.add(nose);
+
+    // Eyes
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), this.matWolfDark);
+    eyeL.position.set(-0.09, 0.05, 0.165);
+    head.add(eyeL);
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), this.matWolfDark);
+    eyeR.position.set(0.09, 0.05, 0.165);
+    head.add(eyeR);
+
+    // Pointed ears
+    const earGeo = new THREE.BoxGeometry(0.1, 0.12, 0.06);
+    const earL = new THREE.Mesh(earGeo, this.matWolfMane);
+    earL.position.set(-0.11, 0.2, 0.02);
+    this.registerMesh(earL, colors);
+    head.add(earL);
+    const earR = new THREE.Mesh(earGeo, this.matWolfMane);
+    earR.position.set(0.11, 0.2, 0.02);
+    this.registerMesh(earR, colors);
+    head.add(earR);
+
+    group.add(head);
+
+    // Tail pivot (wags/raises based on health when tamed!)
+    const tail = new THREE.Group();
+    tail.position.set(0, 0.5, -0.37);
+    const tailMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.38), this.matWolfMane);
+    tailMesh.position.set(0, 0, -0.16);
+    this.registerMesh(tailMesh, colors);
+    tail.add(tailMesh);
+    tail.rotation.x = 0.45;
+    group.add(tail);
+
+    // 4 Legs
+    const legGeo = new THREE.BoxGeometry(0.12, 0.34, 0.12);
+    const legFL = new THREE.Mesh(legGeo, this.matWolfFur);
+    legFL.position.set(-0.12, 0.17, 0.22);
+    this.registerMesh(legFL, colors);
+    group.add(legFL);
+
+    const legFR = new THREE.Mesh(legGeo, this.matWolfFur);
+    legFR.position.set(0.12, 0.17, 0.22);
+    this.registerMesh(legFR, colors);
+    group.add(legFR);
+
+    const legBL = new THREE.Mesh(legGeo, this.matWolfFur);
+    legBL.position.set(-0.12, 0.17, -0.26);
+    this.registerMesh(legBL, colors);
+    group.add(legBL);
+
+    const legBR = new THREE.Mesh(legGeo, this.matWolfFur);
+    legBR.position.set(0.12, 0.17, -0.26);
+    this.registerMesh(legBR, colors);
+    group.add(legBR);
+
+    return { head, body, legFL, legFR, legBL, legBR, tail, collar };
   }
 
   private buildVillagerModel(group: THREE.Group, colors: Map<THREE.Mesh, THREE.Color>, profession: VillagerProfession) {
@@ -1043,7 +1148,7 @@ export class MobManager {
   // --------------------------------------------------------------------------
   // ARROW SHOOTING & PROJECTILES
   // --------------------------------------------------------------------------
-  shootArrow(origin: THREE.Vector3, direction: THREE.Vector3, shooter: "player" | "skeleton") {
+  shootArrow(origin: THREE.Vector3, direction: THREE.Vector3, shooter: "player" | "skeleton", speedOverride?: number) {
     const arrowGroup = new THREE.Group();
 
     // Shaft
@@ -1065,7 +1170,7 @@ export class MobManager {
 
     this.scene.add(arrowGroup);
 
-    const speed = shooter === "player" ? 28 : 18;
+    const speed = speedOverride ?? (shooter === "player" ? 28 : 18);
     this.arrows.push({
       mesh: arrowGroup,
       pos: origin.clone(),
@@ -1362,6 +1467,73 @@ export class MobManager {
         }
       }
 
+      // Wolf Companion & Guard AI (when not aggro on player)
+      if (mob.type === "wolf" && !mob.isHostile) {
+        if (mob.tamed) {
+          if (mob.sitting) {
+            const toPlayer = playerPos.clone().sub(mob.pos);
+            if (distToPlayer < 4.5) mob.yaw = Math.atan2(toPlayer.x, toPlayer.z);
+            mob.vel.x = 0;
+            mob.vel.z = 0;
+          } else {
+            // Hunt nearby hostile mobs!
+            let wolfTarget: MobEntity | null = null;
+            let minHostileDist = 13;
+            for (const other of this.mobs) {
+              if (!other.dead && other.isHostile && other.type !== "ghast") {
+                const d = other.pos.distanceTo(mob.pos);
+                if (d < minHostileDist) {
+                  minHostileDist = d;
+                  wolfTarget = other;
+                }
+              }
+            }
+
+            if (wolfTarget) {
+              const dir = wolfTarget.pos.clone().sub(mob.pos);
+              mob.yaw = Math.atan2(dir.x, dir.z);
+              const speed = 4.9;
+              mob.vel.x = Math.sin(mob.yaw) * speed;
+              mob.vel.z = Math.cos(mob.yaw) * speed;
+              if (minHostileDist < 1.55 && mob.attackCooldown <= 0) {
+                mob.attackCooldown = 0.85;
+                wolfTarget.vel.y = 3.2;
+                wolfTarget.vel.x = Math.sin(mob.yaw) * 4.0;
+                wolfTarget.vel.z = Math.cos(mob.yaw) * 4.0;
+                this.applyDamageToMob(wolfTarget, 4, onMobDefeated);
+                this.audio.wolfBark();
+              }
+            } else if (distToPlayer > 18) {
+              // Teleport closer to owner when lagging behind
+              const angle = Math.random() * Math.PI * 2;
+              const tx = playerPos.x + Math.cos(angle) * 2.5;
+              const tz = playerPos.z + Math.sin(angle) * 2.5;
+              const ty = this.findGroundBelow(tx, playerPos.y + 3, tz);
+              mob.pos.set(tx, ty + 0.1, tz);
+              mob.vel.set(0, 0, 0);
+            } else if (distToPlayer > 3.2) {
+              const dir = playerPos.clone().sub(mob.pos);
+              mob.yaw = Math.atan2(dir.x, dir.z);
+              const speed = distToPlayer > 7 ? 5.2 : 3.6;
+              mob.vel.x = Math.sin(mob.yaw) * speed;
+              mob.vel.z = Math.cos(mob.yaw) * speed;
+            } else {
+              mob.vel.x *= 0.8;
+              mob.vel.z *= 0.8;
+            }
+          }
+        } else {
+          // Wild wolf wander
+          if (mob.stateTimer <= 0) {
+            mob.stateTimer = 3.0 + Math.random() * 4.0;
+            mob.yaw = Math.random() * Math.PI * 2;
+          }
+          const speed = 1.6;
+          mob.vel.x = Math.sin(mob.yaw) * speed;
+          mob.vel.z = Math.cos(mob.yaw) * speed;
+        }
+      }
+
       // Passive mob or non-chasing wander
       if (mob.type === "villager") {
         let zombieThreat: MobEntity | null = null;
@@ -1405,9 +1577,16 @@ export class MobManager {
       mob.vel.y -= 22.0 * dt;
       this.moveMobWithCollision(mob, dt);
 
-      // Update Group transform
-      mob.group.position.copy(mob.pos);
+      // Update Group transform (sit crouch if tamed & sitting)
+      mob.group.position.set(mob.pos.x, mob.pos.y - (mob.sitting ? 0.14 : 0), mob.pos.z);
       mob.group.rotation.y = mob.yaw;
+
+      // Wolf tail angle & wagging reflects health & excitement
+      if (mob.type === "wolf" && mob.limbs.tail) {
+        const hpRatio = Math.max(0.15, mob.health / mob.maxHealth);
+        mob.limbs.tail.rotation.x = mob.sitting ? 0.18 : 0.25 + hpRatio * 0.75;
+        mob.limbs.tail.rotation.y = mob.tamed && !mob.sitting ? Math.sin(walkAnimTime * 11) * 0.35 : 0;
+      }
 
       // Limb walking animation
       const hSpeed = Math.hypot(mob.vel.x, mob.vel.z);
@@ -1451,8 +1630,11 @@ export class MobManager {
         continue;
       }
 
-      // Arrow Physics
+      // Arrow Physics + trajectory pitch alignment
       arr.vel.y -= 14.0 * dt; // gravity arc
+      if (arr.vel.lengthSq() > 0.01) {
+        arr.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), arr.vel.clone().normalize());
+      }
       const step = arr.vel.clone().multiplyScalar(dt);
       const nextPos = arr.pos.clone().add(step);
 
@@ -1590,6 +1772,12 @@ export class MobManager {
       mob.state = "chase";
     }
 
+    if (mob.type === "wolf" && !mob.tamed && mob.health > 0) {
+      mob.isHostile = true;
+      mob.state = "chase";
+      this.audio.wolfGrowl();
+    }
+
     if (mob.health <= 0) {
       mob.dead = true;
       mob.deathTimer = 0;
@@ -1642,6 +1830,9 @@ export class MobManager {
           break;
         case "blaze":
           drops.push({ item: "blaze_rod", count: 1 + (Math.random() < 0.5 ? 1 : 0) });
+          break;
+        case "wolf":
+          drops.push({ item: "bone", count: Math.random() < 0.5 ? 1 : 0 });
           break;
       }
 
@@ -1717,9 +1908,24 @@ export class MobManager {
     return false;
   }
 
-  // Raycast interaction (e.g. trading with Villagers)
+  // Raycast interaction (e.g. trading with Villagers, taming/commanding Wolves)
   interactRaycast(origin: THREE.Vector3, direction: THREE.Vector3): MobEntity | null {
-    return this.findMobAlongRay(origin, direction, 4.2, (mob) => mob.type === "villager");
+    return this.findMobAlongRay(origin, direction, 4.2, (mob) => mob.type === "villager" || mob.type === "wolf");
+  }
+
+  tameWolf(mob: MobEntity): boolean {
+    if (mob.type !== "wolf" || mob.tamed) return false;
+    if (Math.random() < 0.65) {
+      mob.tamed = true;
+      mob.isHostile = false;
+      mob.sitting = false;
+      mob.maxHealth = 20;
+      mob.health = 20;
+      if (mob.limbs.collar) mob.limbs.collar.visible = true;
+      this.audio.wolfBark();
+      return true;
+    }
+    return false;
   }
 
   // --------------------------------------------------------------------------
@@ -1863,10 +2069,16 @@ export class MobManager {
           const r = Math.random();
           const type: MobType = r < 0.28 ? "zombie" : r < 0.52 ? "skeleton" : r < 0.72 ? "spider" : r < 0.88 ? "creeper" : "enderman";
           this.spawnMob(type, sx + 0.5, y + 1.05, sz + 0.5);
-        } else if (b === BLOCK.GRASS) {
-          // Daylight surface grass: spawn peaceful animal!
+        } else if (b === BLOCK.GRASS || b === BLOCK.SNOW) {
+          // Daylight surface grass or snowy forest: spawn animals & wolves!
+          const biome = this.world.getBiomeAt(sx, sz).name;
           const r = Math.random();
-          const type: MobType = r < 0.38 ? "pig" : r < 0.72 ? "cow" : "sheep";
+          let type: MobType;
+          if (biome === "Snowy Peaks" || (biome === "Oak Forest" && r < 0.22)) {
+            type = "wolf";
+          } else {
+            type = r < 0.34 ? "pig" : r < 0.66 ? "cow" : r < 0.9 ? "sheep" : "wolf";
+          }
           this.spawnMob(type, sx + 0.5, y + 1.05, sz + 0.5);
         }
         break;

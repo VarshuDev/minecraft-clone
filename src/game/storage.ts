@@ -145,7 +145,9 @@ export function createDefaultWorldSave(
   const hotbar: Array<{ item: ItemId; count: number } | null> =
     gameMode === "creative"
       ? DEFAULT_CREATIVE_HOTBAR.map((item) => ({ item, count: ITEMS[item]?.tool ? 1 : 64 }))
-      : DEFAULT_SURVIVAL_HOTBAR.map((item) => (item ? { item, count: ITEMS[item]?.tool ? 1 : 16 } : null));
+      : DEFAULT_SURVIVAL_HOTBAR.map((item) =>
+          item ? { item, count: ITEMS[item]?.tool ? 1 : item === "bone" ? 6 : 16 } : null,
+        );
 
   return {
     id,

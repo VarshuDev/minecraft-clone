@@ -250,6 +250,17 @@ export class GameAudio {
     }
   }
 
+  wolfBark() {
+    this.tone(310, 0.08, { type: "triangle", vol: 0.13, slide: 520 });
+    this.tone(440, 0.1, { type: "sawtooth", vol: 0.08, delay: 0.04, slide: 250 });
+    this.noise(0.06, 0.06, 950, 1.2);
+  }
+
+  wolfGrowl() {
+    this.tone(130, 0.26, { type: "sawtooth", vol: 0.11, slide: 92 });
+    this.noise(0.22, 0.07, 420, 1.6);
+  }
+
   sleepChime() {
     const notes = [392, 440, 523.25, 659.25, 783.99];
     notes.forEach((freq, idx) => {
