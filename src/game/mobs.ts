@@ -83,26 +83,54 @@ export class MobManager {
   pearls: EnderPearlEntity[] = [];
   fireballs: FireballEntity[] = [];
   spawnTimer = 0;
+  private mobTextures: THREE.Texture[] = [];
 
-  // Shared Materials
-  private matZombieSkin = new THREE.MeshLambertMaterial({ color: 0x55943f });
-  private matZombieShirt = new THREE.MeshLambertMaterial({ color: 0x3b899c });
-  private matZombiePants = new THREE.MeshLambertMaterial({ color: 0x2b3875 });
+  private makeMobMat(palette: string[], seed: number, size = 16): THREE.MeshLambertMaterial {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingEnabled = false;
+    let s = seed >>> 0;
+    const rand = () => {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.mobTextures.push(tex);
+    return new THREE.MeshLambertMaterial({ map: tex, color: 0xffffff });
+  }
 
-  private matBone = new THREE.MeshLambertMaterial({ color: 0xd9d7ce });
+  // Shared Materials (textured Minecraft pixel grain!)
+  private matZombieSkin = this.makeMobMat(["#55943f", "#4a8436", "#60a248", "#3e702d"], 201);
+  private matZombieShirt = this.makeMobMat(["#3b899c", "#327687", "#4499ad", "#2c6675"], 202);
+  private matZombiePants = this.makeMobMat(["#2b3875", "#243063", "#324187"], 203);
+
+  private matBone = this.makeMobMat(["#d9d7ce", "#cccbc2", "#e5e3da", "#bebcb3"], 204);
   private matBoneDark = new THREE.MeshLambertMaterial({ color: 0x282624 });
 
-  private matCreeperGreen = new THREE.MeshLambertMaterial({ color: 0x489635 });
+  private matCreeperGreen = this.makeMobMat(["#489635", "#3c8529", "#5bb342", "#68c74c", "#2d6b1e"], 205);
   private matCreeperFace = new THREE.MeshLambertMaterial({ color: 0x1f3619 });
 
-  private matPigPink = new THREE.MeshLambertMaterial({ color: 0xf5a4a4 });
+  private matPigPink = this.makeMobMat(["#f5a4a4", "#eb9696", "#fab2b2", "#df8a8a"], 206);
   private matPigSnout = new THREE.MeshLambertMaterial({ color: 0xdc7c7c });
 
-  private matCowHide = new THREE.MeshLambertMaterial({ color: 0x423832 });
-  private matCowWhite = new THREE.MeshLambertMaterial({ color: 0xe6e4df });
+  private matCowHide = this.makeMobMat(["#423832", "#382f2a", "#4d413a", "#e6e4df"], 207);
+  private matCowWhite = this.makeMobMat(["#e6e4df", "#dcd9d2", "#f0eee9"], 208);
   private matCowHorns = new THREE.MeshLambertMaterial({ color: 0x8a847b });
 
-  private matSheepWool = new THREE.MeshLambertMaterial({ color: 0xf0efe8 });
+  private matSheepWool = this.makeMobMat(["#f0efe8", "#e5e3da", "#faf9f2", "#d9d7cc"], 209);
   private matSheepSkin = new THREE.MeshLambertMaterial({ color: 0xd4a390 });
 
   private matWoodBow = new THREE.MeshLambertMaterial({ color: 0x6e451f });
@@ -114,8 +142,8 @@ export class MobManager {
   private matGhastWhite = new THREE.MeshLambertMaterial({ color: 0xf0f0f0 });
   private matGhastEyes = new THREE.MeshLambertMaterial({ color: 0xcc2222 });
 
-  private matVillagerSkin = new THREE.MeshLambertMaterial({ color: 0xbd8b72 });
-  private matVillagerRobe = new THREE.MeshLambertMaterial({ color: 0x5a3d28 });
+  private matVillagerSkin = this.makeMobMat(["#bd8b72", "#b38068", "#c7947b"], 210);
+  private matVillagerRobe = this.makeMobMat(["#5a3d28", "#4d3320", "#66462f"], 211);
   private matVillagerApron = new THREE.MeshLambertMaterial({ color: 0x2e2b2a });
   private matVillagerSash = new THREE.MeshLambertMaterial({ color: 0x3d7034 });
   private matVillagerHat = new THREE.MeshLambertMaterial({ color: 0x8b2222 });
@@ -124,16 +152,16 @@ export class MobManager {
   private matVillagerWhite = new THREE.MeshLambertMaterial({ color: 0xf5f5f5 });
   private matVillagerBrow = new THREE.MeshLambertMaterial({ color: 0x3e2718 });
 
-  private matEndermanSkin = new THREE.MeshLambertMaterial({ color: 0x121212 });
+  private matEndermanSkin = this.makeMobMat(["#121212", "#1a1a20", "#0c0c0f", "#22182c"], 212);
   private matEndermanEyes = new THREE.MeshLambertMaterial({ color: 0xd946ef, emissive: 0x86198f });
-  private matGolemIron = new THREE.MeshLambertMaterial({ color: 0xd4d4d8 });
+  private matGolemIron = this.makeMobMat(["#d4d4d8", "#c4c4ca", "#e2e2e8", "#b5b5bd"], 213);
   private matGolemTorso = new THREE.MeshLambertMaterial({ color: 0xa1a1aa });
   private matGolemVines = new THREE.MeshLambertMaterial({ color: 0x4d7c0f });
   private matGolemEyes = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
   private matGolemNose = new THREE.MeshLambertMaterial({ color: 0x92400e });
   private matPearl = new THREE.MeshLambertMaterial({ color: 0x0f766e, emissive: 0x115e59 });
-  private matSpiderBody = new THREE.MeshLambertMaterial({ color: 0x27272a });
-  private matSpiderAbdomen = new THREE.MeshLambertMaterial({ color: 0x18181b });
+  private matSpiderBody = this.makeMobMat(["#27272a", "#1f1f23", "#323236"], 214);
+  private matSpiderAbdomen = this.makeMobMat(["#18181b", "#121215", "#242429"], 215);
   private matSpiderEyes = new THREE.MeshLambertMaterial({ color: 0xef4444, emissive: 0x991b1b });
   private matSpiderLegs = new THREE.MeshLambertMaterial({ color: 0x3f3f46 });
   private matBlazeCore = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0xd97706 });
@@ -1869,5 +1897,9 @@ export class MobManager {
       this.scene.remove(fb.mesh);
     }
     this.fireballs = [];
+    for (const tex of this.mobTextures) {
+      tex.dispose();
+    }
+    this.mobTextures = [];
   }
 }

@@ -39,64 +39,119 @@ export class PlayerCharacterModel {
   private matSteveShirt: THREE.MeshLambertMaterial;
   private matStevePants: THREE.MeshLambertMaterial;
   private matSteveShoes: THREE.MeshLambertMaterial;
-  private matHead: THREE.MeshLambertMaterial;
+  private matHeadMaterials: THREE.MeshLambertMaterial[];
+  private texturesToDispose: THREE.Texture[] = [];
+
+  private makePixelTex(palette: string[], seed: number, size = 16): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingEnabled = false;
+    let s = seed >>> 0;
+    const rand = () => {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.texturesToDispose.push(tex);
+    return tex;
+  }
 
   constructor() {
     this.group = new THREE.Group();
 
-    // 1) Procedural Steve Face & Hair Canvas Texture
-    const headCanvas = document.createElement("canvas");
-    headCanvas.width = 64;
-    headCanvas.height = 64;
-    const hctx = headCanvas.getContext("2d")!;
-    hctx.imageSmoothingEnabled = false;
-
-    // Hair top & sides
-    hctx.fillStyle = "#4a2c11";
-    hctx.fillRect(0, 0, 64, 64);
-
-    // Front face skin
-    hctx.fillStyle = "#c8926b";
-    hctx.fillRect(12, 16, 40, 44);
-
-    // Hair bangs on forehead
-    hctx.fillStyle = "#4a2c11";
-    hctx.fillRect(16, 16, 32, 8);
-    hctx.fillRect(20, 24, 24, 4);
-
-    // Eyes: white sclera + blue pupils
-    hctx.fillStyle = "#ffffff";
-    hctx.fillRect(16, 30, 10, 6);
-    hctx.fillRect(38, 30, 10, 6);
-    hctx.fillStyle = "#2b4bc6";
-    hctx.fillRect(20, 30, 6, 6);
-    hctx.fillRect(38, 30, 6, 6);
-
+    // 1) Procedural Steve Face & Hair Textures (only placed on front -Z face, hair on other faces)
+    const faceCanvas = document.createElement("canvas");
+    faceCanvas.width = 16;
+    faceCanvas.height = 16;
+    const fctx = faceCanvas.getContext("2d")!;
+    fctx.imageSmoothingEnabled = false;
+    const skinTones = ["#c8926b", "#bf8862", "#ce9972", "#b7815b"];
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        fctx.fillStyle = skinTones[(x * 7 + y * 13) % skinTones.length];
+        fctx.fillRect(x, y, 1, 1);
+      }
+    }
+    // Hair top bangs
+    fctx.fillStyle = "#3f240e";
+    fctx.fillRect(0, 0, 16, 4);
+    fctx.fillRect(0, 4, 2, 2);
+    fctx.fillRect(14, 4, 2, 2);
+    // Eyes
+    fctx.fillStyle = "#ffffff";
+    fctx.fillRect(2, 7, 4, 2);
+    fctx.fillRect(10, 7, 4, 2);
+    fctx.fillStyle = "#3b4cd1";
+    fctx.fillRect(4, 7, 2, 2);
+    fctx.fillRect(10, 7, 2, 2);
     // Nose
-    hctx.fillStyle = "#b47c55";
-    hctx.fillRect(28, 38, 8, 5);
+    fctx.fillStyle = "#aa6f48";
+    fctx.fillRect(6, 9, 4, 2);
+    // Classic Steve goatee/mouth
+    fctx.fillStyle = "#5c3322";
+    fctx.fillRect(5, 12, 6, 3);
+    fctx.fillStyle = "#8a4b3d";
+    fctx.fillRect(6, 12, 4, 1);
 
-    // Mouth
-    hctx.fillStyle = "#6d3830";
-    hctx.fillRect(24, 46, 16, 4);
-    hctx.fillStyle = "#8a4f44";
-    hctx.fillRect(26, 50, 12, 3);
+    const faceTex = new THREE.CanvasTexture(faceCanvas);
+    faceTex.magFilter = THREE.NearestFilter;
+    faceTex.minFilter = THREE.NearestFilter;
+    faceTex.colorSpace = THREE.SRGBColorSpace;
+    this.texturesToDispose.push(faceTex);
 
-    const headTex = new THREE.CanvasTexture(headCanvas);
-    headTex.magFilter = THREE.NearestFilter;
-    headTex.minFilter = THREE.NearestFilter;
-    headTex.colorSpace = THREE.SRGBColorSpace;
+    const hairTex = this.makePixelTex(["#3f240e", "#4a2c11", "#361e0b", "#543316"], 101);
+    const sideHairCanvas = document.createElement("canvas");
+    sideHairCanvas.width = 16;
+    sideHairCanvas.height = 16;
+    const sctx = sideHairCanvas.getContext("2d")!;
+    sctx.imageSmoothingEnabled = false;
+    sctx.fillStyle = "#c8926b";
+    sctx.fillRect(0, 0, 16, 16);
+    sctx.fillStyle = "#3f240e";
+    sctx.fillRect(0, 0, 16, 6);
+    sctx.fillRect(0, 6, 6, 5);
+    sctx.fillRect(10, 6, 6, 5);
+    const sideHairTex = new THREE.CanvasTexture(sideHairCanvas);
+    sideHairTex.magFilter = THREE.NearestFilter;
+    sideHairTex.minFilter = THREE.NearestFilter;
+    sideHairTex.colorSpace = THREE.SRGBColorSpace;
+    this.texturesToDispose.push(sideHairTex);
 
-    this.matHead = new THREE.MeshLambertMaterial({ map: headTex });
-    this.matSteveSkin = new THREE.MeshLambertMaterial({ color: 0xc8926b });
-    this.matSteveShirt = new THREE.MeshLambertMaterial({ color: 0x009ea0 });
-    this.matStevePants = new THREE.MeshLambertMaterial({ color: 0x2b3d8b });
+    const matFace = new THREE.MeshLambertMaterial({ map: faceTex });
+    const matHairBack = new THREE.MeshLambertMaterial({ map: hairTex });
+    const matHairSide = new THREE.MeshLambertMaterial({ map: sideHairTex });
+    const matNeck = new THREE.MeshLambertMaterial({ color: 0xb9825d });
+    // BoxGeometry order: +X, -X, +Y, -Y, +Z (back), -Z (front)
+    this.matHeadMaterials = [matHairSide, matHairSide, matHairBack, matNeck, matHairBack, matFace];
+
+    this.matSteveSkin = new THREE.MeshLambertMaterial({
+      map: this.makePixelTex(["#c8926b", "#bf8862", "#ce9972"], 102),
+    });
+    this.matSteveShirt = new THREE.MeshLambertMaterial({
+      map: this.makePixelTex(["#009ea0", "#008f91", "#05abb0", "#008082"], 103),
+    });
+    this.matStevePants = new THREE.MeshLambertMaterial({
+      map: this.makePixelTex(["#2b3d8b", "#24347a", "#33479e"], 104),
+    });
     this.matSteveShoes = new THREE.MeshLambertMaterial({ color: 0x3d3d3d });
 
     // 2) Head Group (pivots at neck y = 1.35)
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 1.35, 0);
-    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), this.matHead);
+    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), this.matHeadMaterials);
     headMesh.position.set(0, 0.24, 0);
     headMesh.castShadow = true;
     this.headGroup.add(headMesh);
@@ -125,17 +180,17 @@ export class PlayerCharacterModel {
     this.chestplateMesh.visible = false;
     this.torsoGroup.add(this.chestplateMesh);
 
-    // Elytra Wings (mounted on back of torso)
+    // Elytra Wings (mounted on +Z back of torso)
     const wingMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
     const wingGeo = new THREE.BoxGeometry(0.24, 0.68, 0.06);
     this.leftElytraWing = new THREE.Mesh(wingGeo, wingMat);
-    this.leftElytraWing.position.set(0.14, 0.0, -0.16);
+    this.leftElytraWing.position.set(0.14, 0.0, 0.16);
     this.leftElytraWing.rotation.z = -0.12;
     this.leftElytraWing.visible = false;
     this.torsoGroup.add(this.leftElytraWing);
 
     this.rightElytraWing = new THREE.Mesh(wingGeo, wingMat);
-    this.rightElytraWing.position.set(-0.14, 0.0, -0.16);
+    this.rightElytraWing.position.set(-0.14, 0.0, 0.16);
     this.rightElytraWing.rotation.z = 0.12;
     this.rightElytraWing.visible = false;
     this.torsoGroup.add(this.rightElytraWing);
@@ -182,10 +237,10 @@ export class PlayerCharacterModel {
     this.rightShoulderMesh.visible = false;
     this.rightArmGroup.add(this.rightShoulderMesh);
 
-    // Hand Mount for held weapons/tools/blocks
+    // Hand Mount for held weapons/tools/blocks (-Z points forward!)
     this.handItemMount = new THREE.Group();
     this.handItemMount.position.set(0, -0.56, -0.12);
-    this.handItemMount.rotation.x = Math.PI / 2;
+    this.handItemMount.rotation.x = -Math.PI / 2;
     this.rightArmGroup.add(this.handItemMount);
 
     this.group.add(this.rightArmGroup);
@@ -404,8 +459,8 @@ export class PlayerCharacterModel {
       this.group.rotation.x = 1.25;
       this.leftElytraWing.rotation.z = -1.05;
       this.rightElytraWing.rotation.z = 1.05;
-      this.leftElytraWing.position.set(0.32, 0.05, -0.18);
-      this.rightElytraWing.position.set(-0.32, 0.05, -0.18);
+      this.leftElytraWing.position.set(0.32, 0.05, 0.18);
+      this.rightElytraWing.position.set(-0.32, 0.05, 0.18);
       this.leftLegGroup.rotation.x = 0.25;
       this.rightLegGroup.rotation.x = 0.25;
       this.leftArmGroup.rotation.x = 0.35;
@@ -415,8 +470,8 @@ export class PlayerCharacterModel {
       this.group.rotation.x = 0;
       this.leftElytraWing.rotation.z = -0.12;
       this.rightElytraWing.rotation.z = 0.12;
-      this.leftElytraWing.position.set(0.14, 0.0, -0.16);
-      this.rightElytraWing.position.set(-0.14, 0.0, -0.16);
+      this.leftElytraWing.position.set(0.14, 0.0, 0.16);
+      this.rightElytraWing.position.set(-0.14, 0.0, 0.16);
     }
 
     // Walking animation for limbs
@@ -444,7 +499,8 @@ export class PlayerCharacterModel {
   }
 
   dispose() {
-    this.matHead.dispose();
+    for (const m of this.matHeadMaterials) m.dispose();
+    for (const tex of this.texturesToDispose) tex.dispose();
     this.matSteveSkin.dispose();
     this.matSteveShirt.dispose();
     this.matStevePants.dispose();

@@ -218,6 +218,16 @@ function emitEndPortalSurface(buf: MeshBuf, x: number, y: number, z: number, til
   emitBox(buf, x, y + 0.65, z, x + 1, y + 0.75, z + 1, tileSet, 1.3);
 }
 
+function emitChest(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x + 0.0625, y, z + 0.0625, x + 0.9375, y + 0.875, z + 0.9375, tileSet, 1.0);
+  // Front iron lock latch
+  emitBox(buf, x + 0.4375, y + 0.45, z + 0.03, x + 0.5625, y + 0.68, z + 0.0625, tileSet, 1.35);
+}
+
+function emitCactus(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x + 0.0625, y, z + 0.0625, x + 0.9375, y + 1, z + 0.9375, tileSet, 1.0);
+}
+
 function emitCross(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap, height = 0.95) {
   const uv = tileSet.side;
   for (let flip = 0; flip < 2; flip++) {
@@ -337,6 +347,16 @@ export function buildChunkGeometries(
 
         if (b === BLOCK.END_PORTAL) {
           emitEndPortalSurface(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.CHEST) {
+          emitChest(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.CACTUS) {
+          emitCactus(opaqueBuf, wx, y, wz, tileSet);
           continue;
         }
 

@@ -516,7 +516,7 @@ export class GameEngine {
       skyColors[i * 3 + 2] = Math.min(1.2, factor * 1.05);
     }
     skyGeo.setAttribute("color", new THREE.BufferAttribute(skyColors, 3));
-    const skyMat = new THREE.MeshBasicMaterial({ color: 0x78a7ff, vertexColors: true, side: THREE.BackSide });
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x78a7ff, vertexColors: true, side: THREE.BackSide, fog: false });
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(skyMesh);
 
@@ -526,8 +526,9 @@ export class GameEngine {
       color: 0xffffff,
       transparent: true,
       opacity: 0.78,
-      emissive: 0x334455,
-      emissiveIntensity: 0.4,
+      emissive: 0x556677,
+      emissiveIntensity: 0.45,
+      fog: false,
     });
     for (let i = 0; i < 42; i++) {
       const w = 10 + ((i * 7) % 16);
@@ -538,27 +539,29 @@ export class GameEngine {
       slab.position.set(gx, 0, gz);
       cloudGroup.add(slab);
     }
-    cloudGroup.position.set(0, 82, 0);
+    cloudGroup.position.set(0, 58, 0);
     this.scene.add(cloudGroup);
 
     // Sun Quad (Pixelated Minecraft Sun)
-    const sunGeo = new THREE.PlaneGeometry(18, 18);
+    const sunGeo = new THREE.PlaneGeometry(20, 20);
     const sunMat = new THREE.MeshBasicMaterial({
       map: this.createCelestialTexture("sun"),
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.98,
+      fog: false,
     });
     const sunMesh = new THREE.Mesh(sunGeo, sunMat);
     this.scene.add(sunMesh);
 
     // Moon Quad (Pixelated Cratered Moon)
-    const moonGeo = new THREE.PlaneGeometry(14, 14);
+    const moonGeo = new THREE.PlaneGeometry(16, 16);
     const moonMat = new THREE.MeshBasicMaterial({
       map: this.createCelestialTexture("moon"),
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.95,
+      fog: false,
     });
     const moonMesh = new THREE.Mesh(moonGeo, moonMat);
     this.scene.add(moonMesh);
@@ -579,7 +582,7 @@ export class GameEngine {
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: 0 });
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, transparent: true, opacity: 0, fog: false });
     const starsMesh = new THREE.Points(starGeo, starMat);
     this.scene.add(starsMesh);
 
@@ -691,12 +694,12 @@ export class GameEngine {
 
     // Volumetric Cloud Drift & Tinting
     if (this.cloudGroup) {
-      this.cloudGroup.visible = this.currentDimension === "overworld";
+      this.cloudGroup.visible = this.currentDimension === "overworld" && !this.player.headInWater;
       if (this.cloudGroup.visible) {
         this.cloudOffset = (this.cloudOffset + dt * 1.4) % 220;
         this.cloudGroup.position.set(
           Math.floor(px / 40) * 40 + (this.cloudOffset - 110),
-          82,
+          58,
           Math.floor(pz / 40) * 40,
         );
         const cloudCol = new THREE.Color(0xffffff);
@@ -712,13 +715,38 @@ export class GameEngine {
       }
     }
 
-    // Update nearby torch / glowstone point lights (with subtle organic flame flicker!)
+    // Update nearby torch / glowstone point lights + held glowing item dynamic light
     let lightIdx = 0;
     const nowSec = performance.now() * 0.008;
+    const heldId = this.getHeldItem()?.item;
+    if (
+      heldId === "block_torch" ||
+      heldId === "block_glowstone" ||
+      heldId === "block_end_rod" ||
+      heldId === "blaze_rod" ||
+      heldId === "blaze_powder" ||
+      heldId === "eye_of_ender"
+    ) {
+      const hl = this.torchLights[lightIdx++];
+      hl.position.set(px, py + 1.45, pz);
+      hl.color.setHex(
+        heldId === "eye_of_ender"
+          ? 0x38d9a9
+          : heldId === "block_end_rod"
+            ? 0xf3e8ff
+            : heldId === "block_glowstone"
+              ? 0xffe066
+              : 0xffb347,
+      );
+      hl.intensity = (heldId === "block_torch" ? 1.45 : 1.7) + Math.sin(nowSec * 1.3) * 0.1;
+    }
+
     this.world.lightBlocks.forEach((info) => {
       if (lightIdx >= this.torchLights.length) return;
-      const dist = this.player.pos.distanceTo(new THREE.Vector3(info.x, info.y, info.z));
-      if (dist < 18) {
+      const dx = px - info.x;
+      const dy = py - info.y;
+      const dz = pz - info.z;
+      if (dx * dx + dy * dy + dz * dz < 18 * 18) {
         const pl = this.torchLights[lightIdx];
         pl.position.set(info.x, info.y, info.z);
         pl.color.setHex(info.color);
@@ -3607,8 +3635,14 @@ export class GameEngine {
     p.inWater = feetBlock === BLOCK.WATER;
     p.headInWater = headBlock === BLOCK.WATER;
 
-    if (!wasInWater && p.inWater) this.audio.splash();
-    if (wasInWater && !p.inWater) this.audio.splash();
+    if (!wasInWater && p.inWater) {
+      this.audio.splash();
+      this.spawnBlockShards(Math.floor(p.pos.x), Math.floor(p.pos.y) + 0.6, Math.floor(p.pos.z), ["#60a5fa", "#bae6fd", "#ffffff"], 10);
+    }
+    if (wasInWater && !p.inWater) {
+      this.audio.splash();
+      this.spawnBlockShards(Math.floor(p.pos.x), Math.floor(p.pos.y) + 0.4, Math.floor(p.pos.z), ["#bae6fd", "#ffffff"], 6);
+    }
 
     // Check End Portal standing
     const inEndPortal = feetBlock === BLOCK.END_PORTAL || headBlock === BLOCK.END_PORTAL;
@@ -4303,24 +4337,37 @@ export class GameEngine {
       // 6) Dynamic Chunk Loading
       this.updateLoadedChunks();
 
-      // 7) Particles, Water Shimmer & Torch/Bubble Ambience
+      // 7) Particles, Water Shimmer, Sprint Footsteps & Torch/Bubble Ambience
       this.atlas.waterMaterial.opacity = 0.69 + Math.sin(now * 0.0025) * 0.045;
       this.ambientFxTimer += dt;
       if (this.ambientFxTimer > 0.22) {
         this.ambientFxTimer = 0;
+        const px = this.player.pos.x;
+        const py = this.player.pos.y;
+        const pz = this.player.pos.z;
         if (this.player.headInWater) {
           this.spawnBlockShards(
-            this.player.pos.x + (Math.random() - 0.5) * 1.2,
-            this.player.pos.y + 0.5,
-            this.player.pos.z + (Math.random() - 0.5) * 1.2,
+            px - 0.5 + (Math.random() - 0.5) * 1.2,
+            py + 0.5,
+            pz - 0.5 + (Math.random() - 0.5) * 1.2,
             ["#e0f2fe", "#bae6fd", "#ffffff"],
             2,
           );
         } else {
+          if (this.player.sprinting && this.player.onGround && Math.hypot(this.player.vel.x, this.player.vel.z) > 4.2) {
+            const underBlk = this.world.getBlock(Math.floor(px), Math.floor(py - 0.25), Math.floor(pz));
+            const underDef = BLOCK_DEFS[underBlk];
+            if (underDef?.shards?.length) {
+              this.spawnBlockShards(px - 0.5, py - 0.2, pz - 0.5, underDef.shards, 2);
+            }
+          }
           let emitted = 0;
           this.world.lightBlocks.forEach((info) => {
             if (emitted >= 2) return;
-            if (Math.random() < 0.35 && this.player.pos.distanceTo(new THREE.Vector3(info.x, info.y, info.z)) < 14) {
+            const dx = px - info.x;
+            const dy = py - info.y;
+            const dz = pz - info.z;
+            if (Math.random() < 0.35 && dx * dx + dy * dy + dz * dz < 14 * 14) {
               this.spawnBlockShards(info.x - 0.5, info.y + 0.25, info.z - 0.5, ["#ff922b", "#ffe066", "#555555"], 1);
               emitted++;
             }
