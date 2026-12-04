@@ -101,55 +101,63 @@ export function Hud({
 
       {/* Crosshair */}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-        <div className="relative h-4 w-4">
-          <div className="absolute left-1.5 top-0 h-4 w-1 bg-white/90 shadow-[0_0_2px_rgba(0,0,0,0.8)]" />
-          <div className="absolute left-0 top-1.5 h-1 w-4 bg-white/90 shadow-[0_0_2px_rgba(0,0,0,0.8)]" />
+        <div className={`relative h-4 w-4 transition-transform duration-75 ${hud.crosshairActive ? "scale-110" : "scale-100 opacity-85"}`}>
+          <div className="absolute left-1.5 top-0 h-4 w-1 bg-white/95 shadow-[0_0_2px_rgba(0,0,0,0.9)]" />
+          <div className="absolute left-0 top-1.5 h-1 w-4 bg-white/95 shadow-[0_0_2px_rgba(0,0,0,0.9)]" />
           <div className="absolute left-1.5 top-1.5 h-1 w-1 bg-black/60" />
         </div>
       </div>
 
       {/* Top Header Controls */}
-      <header className="pointer-events-auto absolute inset-x-0 top-0 flex items-center justify-between p-3 sm:p-4">
-        <div className="flex items-center gap-2">
-          <span className="rounded border border-black/40 bg-black/60 px-2 py-1 text-[10px] tracking-wider text-white shadow">
-            {hud.gameMode.toUpperCase()}
-          </span>
-          {hud.debug.biome === "The End" ? (
-            <span className="rounded border border-purple-500/80 bg-purple-950/80 px-2 py-1 text-[9px] font-bold text-purple-300 shadow">
-              🌌 THE END
+      <header className="pointer-events-auto absolute inset-x-0 top-0 flex items-start justify-between p-3 sm:p-4">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2">
+            <span className="rounded border border-black/40 bg-black/60 px-2 py-1 text-[10px] tracking-wider text-white shadow">
+              {hud.gameMode.toUpperCase()}
             </span>
-          ) : hud.debug.biome === "Nether Wastes" ? (
-            <span className="rounded border border-red-500/80 bg-red-950/80 px-2 py-1 text-[9px] font-bold text-red-300 shadow">
-              🔥 NETHER
-            </span>
-          ) : (
-            <span className="hidden rounded border border-emerald-500/40 bg-emerald-950/60 px-2 py-1 text-[9px] text-emerald-300 sm:inline">
-              🌐 OVERWORLD
-            </span>
-          )}
-          {hud.debug.biome && (
-            <span className="hidden rounded border border-black/40 bg-black/50 px-2 py-1 text-[9px] text-emerald-300 sm:inline">
-              {hud.debug.biome}
-            </span>
-          )}
-          {hud.debug.dayTimeTicks < 12000 ? (
-            <span className="hidden rounded border border-black/40 bg-amber-500/20 px-2 py-1 text-[9px] text-amber-300 sm:inline">
-              DAY
-            </span>
-          ) : (
-            <span className="hidden rounded border border-black/40 bg-indigo-500/20 px-2 py-1 text-[9px] text-indigo-300 sm:inline">
-              NIGHT
-            </span>
-          )}
-          {hud.weather === "rain" && (
-            <span className="rounded border border-sky-400 bg-sky-900/60 px-2 py-1 text-[9px] text-sky-200">
-              🌧 RAIN
-            </span>
-          )}
-          {hud.weather === "thunder" && (
-            <span className="rounded border border-amber-400 bg-amber-950/70 px-2 py-1 text-[9px] text-amber-300 animate-pulse">
-              ⚡ THUNDER
-            </span>
+            {hud.debug.biome === "The End" ? (
+              <span className="rounded border border-purple-500/80 bg-purple-950/80 px-2 py-1 text-[9px] font-bold text-purple-300 shadow">
+                🌌 THE END
+              </span>
+            ) : hud.debug.biome === "Nether Wastes" ? (
+              <span className="rounded border border-red-500/80 bg-red-950/80 px-2 py-1 text-[9px] font-bold text-red-300 shadow">
+                🔥 NETHER
+              </span>
+            ) : (
+              <span className="hidden rounded border border-emerald-500/40 bg-emerald-950/60 px-2 py-1 text-[9px] text-emerald-300 sm:inline">
+                🌐 OVERWORLD
+              </span>
+            )}
+            {hud.debug.biome && (
+              <span className="hidden rounded border border-black/40 bg-black/50 px-2 py-1 text-[9px] text-emerald-300 sm:inline">
+                {hud.debug.biome}
+              </span>
+            )}
+            {hud.debug.dayTimeTicks < 12000 ? (
+              <span className="hidden rounded border border-black/40 bg-amber-500/20 px-2 py-1 text-[9px] text-amber-300 sm:inline">
+                DAY
+              </span>
+            ) : (
+              <span className="hidden rounded border border-black/40 bg-indigo-500/20 px-2 py-1 text-[9px] text-indigo-300 sm:inline">
+                NIGHT
+              </span>
+            )}
+            {hud.weather === "rain" && (
+              <span className="rounded border border-sky-400 bg-sky-900/60 px-2 py-1 text-[9px] text-sky-200">
+                🌧 RAIN
+              </span>
+            )}
+            {hud.weather === "thunder" && (
+              <span className="rounded border border-amber-400 bg-amber-950/70 px-2 py-1 text-[9px] text-amber-300 animate-pulse">
+                ⚡ THUNDER
+              </span>
+            )}
+          </div>
+
+          {!hud.isF3Open && (
+            <div className="hidden sm:inline-flex items-center gap-2 self-start rounded border border-black/30 bg-black/45 px-2 py-0.5 text-[9px] text-white/75">
+              <span>XYZ: {Math.floor(hud.debug.x)} / {Math.floor(hud.debug.y)} / {Math.floor(hud.debug.z)}</span>
+            </div>
           )}
         </div>
 
@@ -204,6 +212,13 @@ export function Hud({
           </button>
         </div>
       </header>
+
+      {/* WAILA-style Target Block Name Pill */}
+      {hud.targetBlock && !hud.boss && !hud.isF3Open && (
+        <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 hidden sm:flex items-center gap-2 rounded border border-white/15 bg-black/65 px-3 py-1 text-[10px] text-white shadow backdrop-blur-xs">
+          <span className="font-bold tracking-wide text-emerald-200">{hud.targetBlock.name}</span>
+        </div>
+      )}
 
       {/* Ender Dragon Boss Health Bar */}
       {hud.boss && (

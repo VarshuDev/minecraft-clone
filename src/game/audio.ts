@@ -1086,6 +1086,11 @@ export class GameAudio {
     this.tone(240, 0.22, { type: "sawtooth", vol: 0.14, slide: 680 });
   }
 
+  itemPickup() {
+    const pitch = 680 + Math.random() * 240;
+    this.tone(pitch, 0.055, { type: "sine", vol: 0.08, slide: pitch * 1.45 });
+  }
+
   elytraWhoosh(speedNorm: number) {
     if (!this.ctx || !this.master || this.muted) return;
     const ctx = this.ctx;

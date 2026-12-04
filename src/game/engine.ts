@@ -161,7 +161,27 @@ export class GameEngine {
   sunMesh: THREE.Mesh;
   moonMesh: THREE.Mesh;
   starsMesh: THREE.Points;
+  cloudGroup: THREE.Group;
+  cloudMat: THREE.MeshLambertMaterial;
+  cloudOffset = 0;
   torchLights: THREE.PointLight[] = [];
+
+  // Dropped 3D Item Entities
+  droppedItems: Array<{
+    mesh: THREE.Mesh;
+    pos: THREE.Vector3;
+    vel: THREE.Vector3;
+    item: ItemId;
+    count: number;
+    age: number;
+    pickupDelay: number;
+  }> = [];
+
+  // Camera & Tactile Feel
+  hurtTilt = 0;
+  currentFov = 75;
+  ambientFxTimer = 0;
+  sneakEyeOffset = 0;
 
   // Player state
   player = {
@@ -351,8 +371,10 @@ export class GameEngine {
       this.player.pos.set(sp.x, sp.y, sp.z);
     }
 
-    // Sky, Sun, Moon & Lights
-    const { sunLight, moonLight, ambientLight, skyMesh, sunMesh, moonMesh, starsMesh } = this.initAtmosphere();
+    // Sky, Sun, Moon, Clouds & Lights
+    this.currentFov = this.settings.fov;
+    const { sunLight, moonLight, ambientLight, skyMesh, sunMesh, moonMesh, starsMesh, cloudGroup, cloudMat } =
+      this.initAtmosphere();
     this.sunLight = sunLight;
     this.moonLight = moonLight;
     this.ambientLight = ambientLight;
@@ -360,6 +382,8 @@ export class GameEngine {
     this.sunMesh = sunMesh;
     this.moonMesh = moonMesh;
     this.starsMesh = starsMesh;
+    this.cloudGroup = cloudGroup;
+    this.cloudMat = cloudMat;
 
     // Highlight Outline
     const wireGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
@@ -421,6 +445,42 @@ export class GameEngine {
   // --------------------------------------------------------------------------
   // ATMOSPHERE & LIGHTING
   // --------------------------------------------------------------------------
+  private createCelestialTexture(kind: "sun" | "moon"): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 16;
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingEnabled = false;
+    if (kind === "sun") {
+      ctx.fillStyle = "#ffe066";
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = "#fff3bf";
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(4, 4, 8, 8);
+      ctx.fillStyle = "#fcc419";
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillRect(0, 0, 1, 16);
+      ctx.fillRect(15, 0, 1, 16);
+    } else {
+      ctx.fillStyle = "#dce3ef";
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = "#b9c4d6";
+      ctx.fillRect(3, 3, 4, 4);
+      ctx.fillRect(10, 5, 3, 3);
+      ctx.fillRect(5, 10, 5, 3);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(2, 9, 2, 2);
+      ctx.fillRect(9, 2, 3, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   private initAtmosphere() {
     const ambientLight = new THREE.AmbientLight(0xdde8ff, 0.55);
     this.scene.add(ambientLight);
@@ -443,26 +503,68 @@ export class GameEngine {
     moonLight.castShadow = false;
     this.scene.add(moonLight);
 
-    // Sky Dome Mesh
-    const skyGeo = new THREE.SphereGeometry(220, 16, 16);
-    const skyMat = new THREE.MeshBasicMaterial({ color: 0x78a7ff, side: THREE.BackSide });
+    // Gradient Sky Dome Mesh (zenith to bright misty horizon)
+    const skyGeo = new THREE.SphereGeometry(220, 20, 16);
+    const skyPos = skyGeo.attributes.position;
+    const skyColors = new Float32Array(skyPos.count * 3);
+    for (let i = 0; i < skyPos.count; i++) {
+      const ny = THREE.MathUtils.clamp((skyPos.getY(i) + 30) / 230, 0, 1);
+      // Darker zenith (0.72), lighter horizon (1.12)
+      const factor = 1.12 - ny * 0.42;
+      skyColors[i * 3] = factor;
+      skyColors[i * 3 + 1] = factor;
+      skyColors[i * 3 + 2] = Math.min(1.2, factor * 1.05);
+    }
+    skyGeo.setAttribute("color", new THREE.BufferAttribute(skyColors, 3));
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x78a7ff, vertexColors: true, side: THREE.BackSide });
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(skyMesh);
 
-    // Sun Quad
-    const sunGeo = new THREE.PlaneGeometry(16, 16);
-    const sunMat = new THREE.MeshBasicMaterial({ color: 0xfff6c2, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+    // Volumetric Blocky Minecraft Clouds
+    const cloudGroup = new THREE.Group();
+    const cloudMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.78,
+      emissive: 0x334455,
+      emissiveIntensity: 0.4,
+    });
+    for (let i = 0; i < 42; i++) {
+      const w = 10 + ((i * 7) % 16);
+      const d = 8 + ((i * 11) % 14);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), cloudMat);
+      const gx = (((i * 47) % 220) - 110);
+      const gz = (((i * 73) % 220) - 110);
+      slab.position.set(gx, 0, gz);
+      cloudGroup.add(slab);
+    }
+    cloudGroup.position.set(0, 82, 0);
+    this.scene.add(cloudGroup);
+
+    // Sun Quad (Pixelated Minecraft Sun)
+    const sunGeo = new THREE.PlaneGeometry(18, 18);
+    const sunMat = new THREE.MeshBasicMaterial({
+      map: this.createCelestialTexture("sun"),
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.98,
+    });
     const sunMesh = new THREE.Mesh(sunGeo, sunMat);
     this.scene.add(sunMesh);
 
-    // Moon Quad
-    const moonGeo = new THREE.PlaneGeometry(13, 13);
-    const moonMat = new THREE.MeshBasicMaterial({ color: 0xf5f8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    // Moon Quad (Pixelated Cratered Moon)
+    const moonGeo = new THREE.PlaneGeometry(14, 14);
+    const moonMat = new THREE.MeshBasicMaterial({
+      map: this.createCelestialTexture("moon"),
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.94,
+    });
     const moonMesh = new THREE.Mesh(moonGeo, moonMat);
     this.scene.add(moonMesh);
 
     // Stars
-    const starCount = 300;
+    const starCount = 340;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const u = Math.random();
@@ -477,11 +579,11 @@ export class GameEngine {
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, transparent: true, opacity: 0 });
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, transparent: true, opacity: 0 });
     const starsMesh = new THREE.Points(starGeo, starMat);
     this.scene.add(starsMesh);
 
-    return { sunLight, moonLight, ambientLight, skyMesh, sunMesh, moonMesh, starsMesh };
+    return { sunLight, moonLight, ambientLight, skyMesh, sunMesh, moonMesh, starsMesh, cloudGroup, cloudMat };
   }
 
   private updateDayNightCycle(dt: number) {
@@ -586,16 +688,41 @@ export class GameEngine {
     // Stars opacity at night
     (this.starsMesh.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - dayFactor * 1.8);
 
-    // Update nearby torch / glowstone point lights
+    // Volumetric Cloud Drift & Tinting
+    if (this.cloudGroup) {
+      this.cloudGroup.visible = this.currentDimension === "overworld";
+      if (this.cloudGroup.visible) {
+        this.cloudOffset = (this.cloudOffset + dt * 1.4) % 220;
+        this.cloudGroup.position.set(
+          Math.floor(px / 40) * 40 + (this.cloudOffset - 110),
+          82,
+          Math.floor(pz / 40) * 40,
+        );
+        const cloudCol = new THREE.Color(0xffffff);
+        if (dayFactor < 0.7 && dayFactor > 0.2) {
+          cloudCol.lerp(new THREE.Color(0xffb48a), 0.55);
+        } else if (dayFactor <= 0.2) {
+          cloudCol.setHex(0x3a4761);
+        }
+        if (this.weather === "rain" || this.weather === "thunder") {
+          cloudCol.lerp(new THREE.Color(0x525c6e), 0.65);
+        }
+        this.cloudMat.color.copy(cloudCol);
+      }
+    }
+
+    // Update nearby torch / glowstone point lights (with subtle organic flame flicker!)
     let lightIdx = 0;
+    const nowSec = performance.now() * 0.008;
     this.world.lightBlocks.forEach((info) => {
       if (lightIdx >= this.torchLights.length) return;
       const dist = this.player.pos.distanceTo(new THREE.Vector3(info.x, info.y, info.z));
       if (dist < 18) {
-        const pl = this.torchLights[lightIdx++];
+        const pl = this.torchLights[lightIdx];
         pl.position.set(info.x, info.y, info.z);
         pl.color.setHex(info.color);
-        pl.intensity = 1.6;
+        pl.intensity = 1.55 + Math.sin(nowSec + lightIdx * 2.1) * 0.14;
+        lightIdx++;
       }
     });
     while (lightIdx < this.torchLights.length) {
@@ -1368,7 +1495,10 @@ export class GameEngine {
           rayDir,
           attackDmg,
           (drops, pos, xp) => {
-            drops.forEach((d) => this.addItem(d.item, d.count));
+            drops.forEach((d) => {
+              if (pos) this.spawnDroppedItem(d.item, d.count, pos.x, pos.y + 0.8, pos.z);
+              else this.addItem(d.item, d.count);
+            });
             if (pos && xp) this.spawnXpOrbs(pos.x, pos.y, pos.z, xp);
           },
           held?.enchantments,
@@ -2277,11 +2407,11 @@ export class GameEngine {
       }
 
       if (block === BLOCK.WHEAT_3) {
-        this.addItem("wheat", 1);
-        this.addItem("seeds", 1 + Math.floor(Math.random() * 3));
+        this.spawnDroppedItem("wheat", 1, x + 0.5, y + 0.5, z + 0.5);
+        this.spawnDroppedItem("seeds", 1 + Math.floor(Math.random() * 3), x + 0.5, y + 0.5, z + 0.5);
         this.spawnXpOrbs(x + 0.5, y + 0.5, z + 0.5, 1);
       } else if (def.drop) {
-        this.addItem(def.drop, dropCount);
+        this.spawnDroppedItem(def.drop, dropCount, x + 0.5, y + 0.5, z + 0.5);
       }
       if (block === BLOCK.COAL_ORE) this.spawnXpOrbs(x + 0.5, y + 0.5, z + 0.5, 1);
       else if (block === BLOCK.IRON_ORE) this.spawnXpOrbs(x + 0.5, y + 0.5, z + 0.5, 2);
@@ -3025,6 +3155,7 @@ export class GameEngine {
       this.sunMesh.visible = false;
       this.moonMesh.visible = false;
       this.starsMesh.visible = false;
+      if (this.cloudGroup) this.cloudGroup.visible = false;
       this.ambientLight.color.setHex(0xff5533);
       this.ambientLight.intensity = 0.85;
       this.sunLight.color.setHex(0xdd2211);
@@ -3038,6 +3169,7 @@ export class GameEngine {
       this.sunMesh.visible = false;
       this.moonMesh.visible = false;
       this.starsMesh.visible = true;
+      if (this.cloudGroup) this.cloudGroup.visible = false;
       this.ambientLight.color.setHex(0xb584b5);
       this.ambientLight.intensity = 0.55;
       this.sunLight.color.setHex(0x8b5cf6);
@@ -3050,6 +3182,7 @@ export class GameEngine {
       this.sunMesh.visible = true;
       this.moonMesh.visible = true;
       this.starsMesh.visible = true;
+      if (this.cloudGroup) this.cloudGroup.visible = true;
       this.ambientLight.color.setHex(0xffffff);
       this.ambientLight.intensity = 0.45;
       this.updateDayNightCycle(0);
@@ -3559,11 +3692,13 @@ export class GameEngine {
       return;
     }
 
-    // Walking / Sprinting Speeds
-    if (p.hunger <= 6) {
+    // Walking / Sprinting / Sneaking Speeds
+    const isSneaking = !!this.keys["ShiftLeft"] && p.onGround && !p.flying && !p.inWater;
+    if (p.hunger <= 6 || isSneaking) {
       p.sprinting = false;
     }
     let baseSpeed = p.inWater ? 2.8 : inLava ? 1.8 : onSoulSand ? 2.2 : p.sprinting ? 6.8 : 4.4;
+    if (isSneaking) baseSpeed *= 0.44;
     if (this.statusEffects.has("speed")) baseSpeed *= 1.4;
     if (this.isShieldBlocking) baseSpeed *= 0.65;
     const accel = p.onGround ? 28 : p.inWater ? 12 : 7;
@@ -3737,12 +3872,18 @@ export class GameEngine {
       }
     }
 
-    // 2) X movement with stepping
+    const sneakClamp = !!this.keys["ShiftLeft"] && p.onGround && !p.inWater;
+
+    // 2) X movement with stepping & sneak edge guard
     const dx = p.vel.x * dt;
     if (dx !== 0) {
       const nextX = p.pos.x + dx;
       if (!this.checkPlayerCollisionAt(nextX, p.pos.y, p.pos.z, radius, height)) {
-        p.pos.x = nextX;
+        if (!sneakClamp || this.hasSolidSupportAt(nextX, p.pos.y, p.pos.z, radius)) {
+          p.pos.x = nextX;
+        } else {
+          p.vel.x = 0;
+        }
       } else if (p.onGround && !this.checkPlayerCollisionAt(nextX, p.pos.y + 0.55, p.pos.z, radius, height)) {
         // Step up
         p.pos.x = nextX;
@@ -3752,12 +3893,16 @@ export class GameEngine {
       }
     }
 
-    // 3) Z movement with stepping
+    // 3) Z movement with stepping & sneak edge guard
     const dz = p.vel.z * dt;
     if (dz !== 0) {
       const nextZ = p.pos.z + dz;
       if (!this.checkPlayerCollisionAt(p.pos.x, p.pos.y, nextZ, radius, height)) {
-        p.pos.z = nextZ;
+        if (!sneakClamp || this.hasSolidSupportAt(p.pos.x, p.pos.y, nextZ, radius)) {
+          p.pos.z = nextZ;
+        } else {
+          p.vel.z = 0;
+        }
       } else if (p.onGround && !this.checkPlayerCollisionAt(p.pos.x, p.pos.y + 0.55, nextZ, radius, height)) {
         // Step up
         p.pos.z = nextZ;
@@ -3776,6 +3921,21 @@ export class GameEngine {
         p.vel.set(0, 0, 0);
       }
     }
+  }
+
+  private hasSolidSupportAt(px: number, py: number, pz: number, radius: number): boolean {
+    const checkY = Math.floor(py - 0.15);
+    const minX = Math.floor(px - radius);
+    const maxX = Math.floor(px + radius);
+    const minZ = Math.floor(pz - radius);
+    const maxZ = Math.floor(pz + radius);
+    for (let x = minX; x <= maxX; x++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        const b = this.world.getBlock(x, checkY, z);
+        if (b !== BLOCK.AIR && b !== BLOCK.WATER && BLOCK_DEFS[b]?.solid) return true;
+      }
+    }
+    return false;
   }
 
   private checkPlayerCollisionAt(px: number, py: number, pz: number, radius: number, height: number): boolean {
@@ -3826,6 +3986,7 @@ export class GameEngine {
     this.player.health = Math.max(0, this.player.health - finalAmount);
     this.audio.hurt();
     this.hurtFlash = true;
+    this.hurtTilt = (Math.random() > 0.5 ? 1 : -1) * 0.11;
     this.lastHurtTime = performance.now();
 
     if (this.player.health <= 0) {
@@ -3888,6 +4049,99 @@ export class GameEngine {
       if (p && typeof p.catch === "function") p.catch(() => {});
     } catch {
       /* ignore */
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // DROPPED 3D ITEM ENTITIES
+  // --------------------------------------------------------------------------
+  spawnDroppedItem(item: ItemId, count: number, x: number, y: number, z: number) {
+    if (count <= 0) return;
+    if (this.droppedItems.length >= 56) {
+      const oldest = this.droppedItems.shift();
+      if (oldest) {
+        this.addItem(oldest.item, oldest.count);
+        this.scene.remove(oldest.mesh);
+        oldest.mesh.geometry.dispose();
+        (oldest.mesh.material as THREE.Material).dispose();
+      }
+    }
+
+    const def = ITEMS[item];
+    const isBlock = def?.blockId !== undefined;
+    const size = isBlock ? 0.28 : 0.22;
+    const geo = isBlock
+      ? new THREE.BoxGeometry(size, size, size)
+      : new THREE.BoxGeometry(size, size, 0.07);
+    const mat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(def?.color || "#cccccc"),
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+
+    this.droppedItems.push({
+      mesh,
+      pos: new THREE.Vector3(x, y, z),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 3.4, 3.6 + Math.random() * 1.4, (Math.random() - 0.5) * 3.4),
+      item,
+      count,
+      age: 0,
+      pickupDelay: 0.28,
+    });
+  }
+
+  private updateDroppedItems(dt: number) {
+    const target = this.player.pos.clone().add(new THREE.Vector3(0, 0.9, 0));
+    const nowSec = performance.now() * 0.004;
+
+    for (let i = this.droppedItems.length - 1; i >= 0; i--) {
+      const drop = this.droppedItems[i];
+      drop.age += dt;
+      drop.pickupDelay = Math.max(0, drop.pickupDelay - dt);
+
+      if (drop.age > 120 || drop.pos.y < -15) {
+        this.scene.remove(drop.mesh);
+        drop.mesh.geometry.dispose();
+        (drop.mesh.material as THREE.Material).dispose();
+        this.droppedItems.splice(i, 1);
+        continue;
+      }
+
+      const dist = drop.pos.distanceTo(target);
+      if (drop.pickupDelay <= 0 && dist < 2.6) {
+        const pullDir = target.clone().sub(drop.pos).normalize();
+        drop.pos.addScaledVector(pullDir, 9.5 * dt);
+        if (dist < 0.85) {
+          this.addItem(drop.item, drop.count);
+          this.audio.itemPickup();
+          this.scene.remove(drop.mesh);
+          drop.mesh.geometry.dispose();
+          (drop.mesh.material as THREE.Material).dispose();
+          this.droppedItems.splice(i, 1);
+          continue;
+        }
+      } else {
+        // Gravity + voxel floor settle
+        drop.vel.y -= 18.0 * dt;
+        const nextPos = drop.pos.clone().addScaledVector(drop.vel, dt);
+        const under = this.world.getBlock(Math.floor(nextPos.x), Math.floor(nextPos.y - 0.14), Math.floor(nextPos.z));
+        if (under !== BLOCK.AIR && under !== BLOCK.WATER && BLOCK_DEFS[under]?.solid && drop.vel.y <= 0) {
+          nextPos.y = Math.floor(nextPos.y - 0.14) + 1.18;
+          drop.vel.y = 0;
+          drop.vel.x *= 0.72;
+          drop.vel.z *= 0.72;
+        }
+        drop.pos.copy(nextPos);
+      }
+
+      drop.mesh.position.set(
+        drop.pos.x,
+        drop.pos.y + Math.sin(nowSec + i) * 0.06,
+        drop.pos.z,
+      );
+      drop.mesh.rotation.y += dt * 2.2;
     }
   }
 
@@ -3961,15 +4215,27 @@ export class GameEngine {
       // 1) Update Player Physics
       this.updatePlayerPhysics(dt);
 
-      // 2) Update Camera Transform & 3D Character Model
-      const eyeY = this.player.pos.y + 1.62 + (this.player.onGround ? Math.sin(this.walkBob) * 0.04 : 0);
+      // 2) Update Camera Transform, Sneak Crouch, Sprint FOV Kick, Hurt Tilt & 3D Character Model
+      const targetSneak = !!this.keys["ShiftLeft"] && this.player.onGround && !this.player.flying && !this.player.inWater ? -0.24 : 0;
+      this.sneakEyeOffset = THREE.MathUtils.lerp(this.sneakEyeOffset, targetSneak, Math.min(1, dt * 14));
+      const eyeY = this.player.pos.y + 1.62 + this.sneakEyeOffset + (this.player.onGround ? Math.sin(this.walkBob) * 0.04 : 0);
       const eyePos = new THREE.Vector3(this.player.pos.x, eyeY, this.player.pos.z);
+
+      this.hurtTilt = THREE.MathUtils.lerp(this.hurtTilt, 0, Math.min(1, dt * 10));
+      const hSpeedNow = Math.hypot(this.player.vel.x, this.player.vel.z);
+      const targetFov = this.settings.fov + (this.isGliding ? 11 : this.player.sprinting && hSpeedNow > 4.5 ? 7 : 0);
+      if (Math.abs(this.currentFov - targetFov) > 0.05) {
+        this.currentFov = THREE.MathUtils.lerp(this.currentFov, targetFov, Math.min(1, dt * 8));
+        this.camera.fov = this.currentFov;
+        this.camera.updateProjectionMatrix();
+      }
 
       if (this.cameraMode === "first_person") {
         this.camera.position.copy(eyePos);
         this.camera.rotation.set(0, 0, 0);
         this.camera.rotation.y = this.player.yaw;
         this.camera.rotation.x = this.player.pitch;
+        this.camera.rotation.z = this.hurtTilt;
         this.viewmodelGroup.visible = true;
         this.playerModel.group.visible = false;
       } else {
@@ -4033,20 +4299,47 @@ export class GameEngine {
       // 6) Dynamic Chunk Loading
       this.updateLoadedChunks();
 
-      // 7) Particles
+      // 7) Particles, Water Shimmer & Torch/Bubble Ambience
+      this.atlas.waterMaterial.opacity = 0.69 + Math.sin(now * 0.0025) * 0.045;
+      this.ambientFxTimer += dt;
+      if (this.ambientFxTimer > 0.22) {
+        this.ambientFxTimer = 0;
+        if (this.player.headInWater) {
+          this.spawnBlockShards(
+            this.player.pos.x + (Math.random() - 0.5) * 1.2,
+            this.player.pos.y + 0.5,
+            this.player.pos.z + (Math.random() - 0.5) * 1.2,
+            ["#e0f2fe", "#bae6fd", "#ffffff"],
+            2,
+          );
+        } else {
+          let emitted = 0;
+          this.world.lightBlocks.forEach((info) => {
+            if (emitted >= 2) return;
+            if (Math.random() < 0.35 && this.player.pos.distanceTo(new THREE.Vector3(info.x, info.y, info.z)) < 14) {
+              this.spawnBlockShards(info.x - 0.5, info.y + 0.25, info.z - 0.5, ["#ff922b", "#ffe066", "#555555"], 1);
+              emitted++;
+            }
+          });
+        }
+      }
       this.updateParticles(dt);
 
-      // 8) Viewmodel Bob, Swing & Shield Raise
+      // 8) Viewmodel Figure-8 Walk Sway, Breathing Bob, Swing & Shield Raise
+      const idleBreath = Math.sin(now * 0.003) * 0.008;
+      const walkSwayX = this.player.onGround ? Math.sin(this.walkBob * 0.8) * 0.018 : 0;
+      const walkSwayY = this.player.onGround ? Math.abs(Math.cos(this.walkBob * 0.8)) * 0.022 : 0;
+
       if (this.isShieldBlocking) {
-        this.viewmodelGroup.position.set(-0.18, 0.08, 0.06);
+        this.viewmodelGroup.position.set(-0.18, 0.08 + idleBreath, 0.06);
         this.viewmodelGroup.rotation.set(0.05, 0.35, 0.12);
       } else if (this.swingAnim > 0) {
-        this.viewmodelGroup.position.set(0, 0, 0);
+        this.viewmodelGroup.position.set(walkSwayX, -walkSwayY, 0);
         this.swingAnim = Math.max(0, this.swingAnim - dt * 3.5);
         this.viewmodelGroup.rotation.x = -Math.sin(this.swingAnim * Math.PI) * 0.45;
         this.viewmodelGroup.rotation.y = Math.sin(this.swingAnim * Math.PI) * 0.25;
       } else {
-        this.viewmodelGroup.position.set(0, 0, 0);
+        this.viewmodelGroup.position.set(walkSwayX, -walkSwayY + idleBreath, 0);
         this.viewmodelGroup.rotation.x = 0;
         this.viewmodelGroup.rotation.y = 0;
       }
@@ -4065,7 +4358,10 @@ export class GameEngine {
         isDay,
         (dmg, isFire) => this.applyDamage(dmg, isFire),
         (drops, pos, xp) => {
-          drops.forEach((d) => this.addItem(d.item, d.count));
+          drops.forEach((d) => {
+            if (pos) this.spawnDroppedItem(d.item, d.count, pos.x, pos.y + 0.8, pos.z);
+            else this.addItem(d.item, d.count);
+          });
           if (pos && xp) this.spawnXpOrbs(pos.x, pos.y, pos.z, xp);
         },
         (ex, ey, ez) => this.detonateTNT(ex, ey, ez),
@@ -4093,9 +4389,10 @@ export class GameEngine {
         this.dragon.update(dt, this.player.pos, (dmg) => this.applyDamage(dmg));
       }
 
-      // 10) Weather, XP Orbs, Furnace & Crop Simulation
+      // 10) Weather, XP Orbs, Dropped Items, Furnace & Crop Simulation
       this.updateWeather(dt);
       this.updateXpOrbs(dt);
+      this.updateDroppedItems(dt);
       this.updateFurnaces(dt);
       this.updateBrewingStands(dt);
       this.updateCrops(dt);
@@ -4387,6 +4684,18 @@ export class GameEngine {
       (orb.mesh.material as THREE.Material).dispose();
     });
     this.xpOrbs = [];
+
+    this.droppedItems.forEach((drop) => {
+      this.scene.remove(drop.mesh);
+      drop.mesh.geometry.dispose();
+      (drop.mesh.material as THREE.Material).dispose();
+    });
+    this.droppedItems = [];
+
+    if (this.cloudGroup) {
+      this.scene.remove(this.cloudGroup);
+      this.cloudMat.dispose();
+    }
 
     for (const record of this.chunkMeshes.values()) {
       if (record.opaqueMesh) {

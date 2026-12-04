@@ -153,29 +153,69 @@ function toGeometry(buf: MeshBuf): THREE.BufferGeometry | null {
   return geo;
 }
 
-function emitTorch(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
-  const minX = x + 0.41;
-  const maxX = x + 0.59;
-  const minY = y;
-  const maxY = y + 0.68;
-  const minZ = z + 0.41;
-  const maxZ = z + 0.59;
-  const uv = tileSet.side;
-
+function emitBox(
+  buf: MeshBuf,
+  minX: number,
+  minY: number,
+  minZ: number,
+  maxX: number,
+  maxY: number,
+  maxZ: number,
+  tileSet: BlockTileMap,
+  bright = 1.0,
+) {
   for (let f = 0; f < 6; f++) {
     const face = FACES[f];
     const [nx, ny, nz] = face.dir;
+    const uv = tileSet[face.uvKind];
     const vc = buf.vCount;
+    const cShade = Math.min(1, face.shade * bright);
     for (let c = 0; c < 4; c++) {
       const [vx, vy, vz] = face.corners[c];
       buf.pos.push(vx ? maxX : minX, vy ? maxY : minY, vz ? maxZ : minZ);
       buf.norm.push(nx, ny, nz);
-      buf.col.push(1, 1, 1);
+      buf.col.push(cShade, cShade, cShade);
     }
     buf.uv.push(uv.u0, uv.vBot, uv.u1, uv.vBot, uv.u1, uv.vTop, uv.u0, uv.vTop);
     buf.idx.push(vc, vc + 1, vc + 2, vc, vc + 2, vc + 3);
     buf.vCount += 4;
   }
+}
+
+function emitTorch(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x + 0.41, y, z + 0.41, x + 0.59, y + 0.68, z + 0.59, tileSet, 1.15);
+}
+
+function emitEndRod(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  // Base pedestal + slender glowing rod
+  emitBox(buf, x + 0.31, y, z + 0.31, x + 0.69, y + 0.14, z + 0.69, tileSet, 1.0);
+  emitBox(buf, x + 0.4, y + 0.14, z + 0.4, x + 0.6, y + 0.96, z + 0.6, tileSet, 1.25);
+}
+
+function emitBrewingStand(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  // Cobble baseplate + center blaze rod + cross arm
+  emitBox(buf, x + 0.12, y, z + 0.12, x + 0.88, y + 0.14, z + 0.88, tileSet, 0.95);
+  emitBox(buf, x + 0.42, y + 0.14, z + 0.42, x + 0.58, y + 0.88, z + 0.58, tileSet, 1.15);
+  emitBox(buf, x + 0.2, y + 0.56, z + 0.44, x + 0.8, y + 0.68, z + 0.56, tileSet, 1.05);
+}
+
+function emitDragonEgg(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x + 0.18, y, z + 0.18, x + 0.82, y + 0.2, z + 0.82, tileSet, 1.0);
+  emitBox(buf, x + 0.12, y + 0.2, z + 0.12, x + 0.88, y + 0.62, z + 0.88, tileSet, 1.05);
+  emitBox(buf, x + 0.22, y + 0.62, z + 0.22, x + 0.78, y + 0.86, z + 0.78, tileSet, 1.05);
+  emitBox(buf, x + 0.34, y + 0.86, z + 0.34, x + 0.66, y + 1.0, z + 0.66, tileSet, 1.1);
+}
+
+function emitDoor(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x, y, z, x + 1, y + 1, z + 0.19, tileSet, 1.0);
+}
+
+function emitLadder(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x + 0.08, y, z, x + 0.92, y + 1, z + 0.09, tileSet, 1.0);
+}
+
+function emitEndPortalSurface(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
+  emitBox(buf, x, y + 0.65, z, x + 1, y + 0.75, z + 1, tileSet, 1.3);
 }
 
 function emitCross(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap, height = 0.95) {
@@ -267,6 +307,36 @@ export function buildChunkGeometries(
 
         if (def.isTorch || def.isLever) {
           emitTorch(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.END_ROD) {
+          emitEndRod(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.BREWING_STAND) {
+          emitBrewingStand(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.DRAGON_EGG) {
+          emitDragonEgg(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.WOOD_DOOR) {
+          emitDoor(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.LADDER) {
+          emitLadder(opaqueBuf, wx, y, wz, tileSet);
+          continue;
+        }
+
+        if (b === BLOCK.END_PORTAL) {
+          emitEndPortalSurface(opaqueBuf, wx, y, wz, tileSet);
           continue;
         }
 
