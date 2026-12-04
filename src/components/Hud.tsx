@@ -311,7 +311,7 @@ export function Hud({
       {hud.isF3Open && (
         <div className="absolute inset-x-3 top-14 flex justify-between text-[10px] leading-relaxed tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
           <div className="space-y-0.5 rounded bg-black/65 p-2.5 backdrop-blur-sm">
-            <div className="text-emerald-400">Minecraft Web 3D (Infinite Voxel Engine)</div>
+            <div className="text-emerald-400">WolfCraft 3D (Infinite Voxel Engine)</div>
             <div>FPS: {hud.debug.fps}</div>
             <div>
               XYZ: {hud.debug.x.toFixed(1)} / {hud.debug.y.toFixed(1)} / {hud.debug.z.toFixed(1)}
@@ -320,7 +320,14 @@ export function Hud({
               Chunk: {hud.debug.chunkX} / {hud.debug.chunkZ}
             </div>
             <div>Facing: {hud.debug.facing}</div>
-            <div>Dimension: {hud.debug.biome === "Nether Wastes" ? "The Nether" : "The Overworld"}</div>
+            <div>
+              Dimension:{" "}
+              {hud.debug.biome === "Nether Wastes"
+                ? "The Nether"
+                : hud.debug.biome.includes("End")
+                  ? "The End"
+                  : "The Overworld"}
+            </div>
             <div>Biome: {hud.debug.biome}</div>
             <div>Day Ticks: {hud.debug.dayTimeTicks} / 24000</div>
             <div>Loaded Chunks: {hud.debug.loadedChunks}</div>

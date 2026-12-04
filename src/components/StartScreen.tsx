@@ -207,10 +207,10 @@ export function StartScreen({ onPlay, settings, onUpdateSettings }: StartScreenP
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.18)_0%,rgba(0,0,0,0.72)_100%)]" />
 
       <div className="relative mx-auto flex w-full max-w-xl flex-col items-center text-center">
-        {/* Authentic Minecraft Title Logo & Bouncing Diagonal Splash Text */}
+        {/* WolfCraft Title Logo & Bouncing Diagonal Splash Text */}
         <div className="relative mb-7 mt-2 select-none">
           <div className="text-[36px] sm:text-[52px] font-bold tracking-[0.14em] text-[#f4f4f5] drop-shadow-[0_5px_0_#2b2b2b]">
-            MINECRAFT
+            WOLFCRAFT
           </div>
           <div className="inline-block rounded-xs border border-amber-900 bg-[#b87624] px-3 py-0.5 text-[10px] sm:text-[11px] font-bold tracking-[0.22em] text-amber-100 shadow-[0_3px_0_#4a2c0a]">
             BROWSER 3D EDITION
