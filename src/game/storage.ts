@@ -1,5 +1,5 @@
 import type { GameModeId, ItemId } from "./blocks";
-import { DEFAULT_CREATIVE_HOTBAR, DEFAULT_SURVIVAL_HOTBAR } from "./blocks";
+import { DEFAULT_CREATIVE_HOTBAR, DEFAULT_SURVIVAL_HOTBAR, ITEMS } from "./blocks";
 
 export interface GameSettings {
   muted: boolean;
@@ -144,8 +144,8 @@ export function createDefaultWorldSave(
 
   const hotbar: Array<{ item: ItemId; count: number } | null> =
     gameMode === "creative"
-      ? DEFAULT_CREATIVE_HOTBAR.map((item) => ({ item, count: 64 }))
-      : DEFAULT_SURVIVAL_HOTBAR.map((item) => (item ? { item, count: item === "wood_pick" ? 1 : 16 } : null));
+      ? DEFAULT_CREATIVE_HOTBAR.map((item) => ({ item, count: ITEMS[item]?.tool ? 1 : 64 }))
+      : DEFAULT_SURVIVAL_HOTBAR.map((item) => (item ? { item, count: ITEMS[item]?.tool ? 1 : 16 } : null));
 
   return {
     id,

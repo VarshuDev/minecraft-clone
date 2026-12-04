@@ -343,7 +343,7 @@ export class PlayerCharacterModel {
       );
       boss.position.set(0, 0.12, 0);
       group.add(boss);
-    } else if (def.category === "tool" && def.tool) {
+    } else if ((def.category === "tool" || def.category === "weapon") && def.tool) {
       // Handle
       const handle = new THREE.Mesh(
         new THREE.BoxGeometry(0.04, 0.44, 0.04),
@@ -354,11 +354,17 @@ export class PlayerCharacterModel {
 
       // Head
       if (def.tool.kind === "sword") {
+        const guard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.04, 0.05),
+          new THREE.MeshLambertMaterial({ color: 0x5c3a1e })
+        );
+        guard.position.set(0, 0.24, 0);
+        group.add(guard);
         const blade = new THREE.Mesh(
           new THREE.BoxGeometry(0.06, 0.42, 0.03),
           new THREE.MeshLambertMaterial({ color: def.tool.headColor })
         );
-        blade.position.set(0, 0.42, 0);
+        blade.position.set(0, 0.44, 0);
         group.add(blade);
       } else {
         const head = new THREE.Mesh(

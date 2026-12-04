@@ -587,16 +587,17 @@ export class GameEngine {
   }
 
   private updateDayNightCycle(dt: number) {
-    if (this.currentDimension === "nether") {
+    if (this.currentDimension === "nether" || this.currentDimension === "the_end") {
       this.skyMesh.position.copy(this.player.pos);
+      this.starsMesh.position.copy(this.player.pos);
       return;
     }
 
-    // 24000 ticks per Minecraft day. 1 tick per ~0.05s -> full cycle ~ 20 mins (or ~12 mins speeded)
+    // 24000 ticks per Minecraft day: 0 = 6am sunrise, 6000 = 12pm noon, 12000 = 6pm sunset, 18000 = midnight
     const tickSpeed = 20; // ticks per real second
     this.save.dayTime = (this.save.dayTime + dt * tickSpeed) % 24000;
-    const cycle = this.save.dayTime / 24000; // 0..1 (0: 6am, 0.25: 12pm, 0.5: 6pm, 0.75: 12am)
-    const angle = cycle * Math.PI * 2 - Math.PI / 2;
+    const cycle = this.save.dayTime / 24000;
+    const angle = cycle * Math.PI * 2;
 
     const sunDistance = 140;
     const sx = Math.cos(angle) * sunDistance;
@@ -627,7 +628,7 @@ export class GameEngine {
 
     // Day / Night interpolation
     const isDay = sy > 0;
-    const dayFactor = THREE.MathUtils.clamp((sy + 15) / 30, 0, 1);
+    const dayFactor = THREE.MathUtils.clamp((sy + 20) / 50, 0, 1);
 
     // Sky colors
     const daySky = new THREE.Color(0x78a7ff);
@@ -1995,7 +1996,7 @@ export class GameEngine {
       group.add(arm);
     } else {
       const def = ITEMS[held.item];
-      if (def?.category === "tool" && def.tool) {
+      if ((def?.category === "tool" || def?.category === "weapon") && def.tool) {
         // 3D Tool Model (Pickaxe / Axe / Shovel)
         const toolGroup = new THREE.Group();
         const isEnchanted = !!(held?.enchantments && Object.keys(held.enchantments).length > 0);
@@ -2104,8 +2105,8 @@ export class GameEngine {
           toolGroup.add(shovelHead);
         }
 
-        toolGroup.position.set(0.32, -0.26, -0.46);
-        toolGroup.rotation.set(0.2, -0.6, -0.35);
+        toolGroup.position.set(0.36, -0.25, -0.58);
+        toolGroup.rotation.set(-0.34, -0.52, 0.24);
         group.add(toolGroup);
       } else if (def?.blockId !== undefined) {
         if (def.blockId === BLOCK.TORCH) {
@@ -3152,6 +3153,7 @@ export class GameEngine {
     if (this.currentDimension === "nether") {
       this.scene.fog = new THREE.FogExp2(0x380b0b, 0.035);
       this.scene.background = new THREE.Color(0x280606);
+      (this.skyMesh.material as THREE.MeshBasicMaterial).color.setHex(0x280606);
       this.sunMesh.visible = false;
       this.moonMesh.visible = false;
       this.starsMesh.visible = false;
@@ -3166,9 +3168,11 @@ export class GameEngine {
     } else if (this.currentDimension === "the_end") {
       this.scene.fog = new THREE.FogExp2(0x130a21, 0.022);
       this.scene.background = new THREE.Color(0x090514);
+      (this.skyMesh.material as THREE.MeshBasicMaterial).color.setHex(0x070312);
       this.sunMesh.visible = false;
       this.moonMesh.visible = false;
       this.starsMesh.visible = true;
+      (this.starsMesh.material as THREE.PointsMaterial).opacity = 0.85;
       if (this.cloudGroup) this.cloudGroup.visible = false;
       this.ambientLight.color.setHex(0xb584b5);
       this.ambientLight.intensity = 0.55;
