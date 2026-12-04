@@ -81,6 +81,12 @@ export interface MinecraftHudState {
     y: number;
     z: number;
   } | null;
+  targetMob: {
+    name: string;
+    health: number;
+    maxHealth: number;
+    isHostile: boolean;
+  } | null;
   crosshairActive: boolean;
   hurtFlash: boolean;
   boss?: {
@@ -262,6 +268,7 @@ export class GameEngine {
 
   // Targeting & Mining
   targetBlock: { x: number; y: number; z: number; block: BlockNum } | null = null;
+  targetMob: MobEntity | null = null;
   targetNormal = new THREE.Vector3(0, 1, 0);
   highlightBox: THREE.LineSegments;
   crackMesh: THREE.Mesh;
@@ -2336,6 +2343,13 @@ export class GameEngine {
       this.crackMesh.visible = false;
       this.mineProgress = 0;
     }
+
+    const lookedMob = this.mobManager.findLookedAtMob(rayOrigin, rayDir, 6.5);
+    if (lookedMob && (!hit || rayOrigin.distanceTo(lookedMob.pos) <= dist)) {
+      this.targetMob = lookedMob;
+    } else {
+      this.targetMob = null;
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -3814,7 +3828,8 @@ export class GameEngine {
     if (p.onGround && hSpeed > 0.6) {
       this.walkBob += dt * hSpeed * 2.2;
       if (Math.sin(this.walkBob) < -0.95) {
-        this.audio.step(p.inWater);
+        const underBlk = this.world.getBlock(Math.floor(p.pos.x), Math.floor(p.pos.y - 0.25), Math.floor(p.pos.z));
+        this.audio.step(p.inWater, BLOCK_DEFS[underBlk]?.sound || "grass");
       }
     }
 
@@ -4574,7 +4589,18 @@ export class GameEngine {
             z: this.targetBlock.z,
           }
         : null,
-      crosshairActive: this.targetBlock !== null,
+      targetMob: this.targetMob && !this.targetMob.dead
+        ? {
+            name: this.targetMob.type
+              .split("_")
+              .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+              .join(" "),
+            health: this.targetMob.health,
+            maxHealth: this.targetMob.maxHealth,
+            isHostile: this.targetMob.isHostile,
+          }
+        : null,
+      crosshairActive: this.targetBlock !== null || (this.targetMob !== null && !this.targetMob.dead),
       hurtFlash: this.hurtFlash,
       boss,
       isBlocking: this.isShieldBlocking,

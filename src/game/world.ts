@@ -206,6 +206,32 @@ export class InfiniteWorld {
         if (biome === "Desert" && surf === BLOCK.SAND && r < 0.012) {
           const ch = 2 + Math.floor(hashCoords(wx, 1, wz, this.seed) * 3);
           for (let dy = 1; dy <= ch; dy++) data[localIdx(lx, h + dy, lz)] = BLOCK.CACTUS;
+        } else if (biome === "Snowy Peaks" && (surf === BLOCK.SNOW || surf === BLOCK.STONE) && h <= 37 && r < 0.012) {
+          // Cold conifer pine tree topped with snow
+          if (
+            data[localIdx(lx - 1, h + 2, lz)] !== BLOCK.OAK_LOG &&
+            data[localIdx(lx, h + 2, lz - 1)] !== BLOCK.OAK_LOG
+          ) {
+            const trunk = 5 + Math.floor(hashCoords(wx, 4, wz, this.seed) * 2);
+            for (let dy = 1; dy <= trunk; dy++) data[localIdx(lx, h + dy, lz)] = BLOCK.OAK_LOG;
+            for (let dy = 2; dy <= trunk + 1; dy++) {
+              const rad = dy <= 3 ? 2 : dy <= trunk - 1 ? 1 : 0;
+              for (let dx = -rad; dx <= rad; dx++) {
+                for (let dz = -rad; dz <= rad; dz++) {
+                  if (dx === 0 && dz === 0 && dy <= trunk) continue;
+                  if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+                  const tx = lx + dx;
+                  const tz = lz + dz;
+                  const ty = h + dy;
+                  if (tx >= 0 && tx < CHUNK_SIZE && tz >= 0 && tz < CHUNK_SIZE && ty < WORLD_HEIGHT) {
+                    if (data[localIdx(tx, ty, tz)] === BLOCK.AIR) {
+                      data[localIdx(tx, ty, tz)] = dy === trunk + 1 ? BLOCK.SNOW : BLOCK.OAK_LEAVES;
+                    }
+                  }
+                }
+              }
+            }
+          }
         } else if (surf === BLOCK.GRASS) {
           const chance = biome === "Oak Forest" ? 0.032 : biome === "Plains" ? 0.006 : 0;
           if (r < chance) {
@@ -236,6 +262,12 @@ export class InfiniteWorld {
                   }
                 }
               }
+            }
+          } else if (data[localIdx(lx, h + 1, lz)] === BLOCK.AIR) {
+            // Clustered wildflower meadows (Poppies & Dandelions)
+            const patch = this.detailNoise.noise2(wx * 0.08, wz * 0.08);
+            if (patch > 0.28 && r > 0.84) {
+              data[localIdx(lx, h + 1, lz)] = r > 0.92 ? BLOCK.POPPY : BLOCK.DANDELION;
             }
           }
         }

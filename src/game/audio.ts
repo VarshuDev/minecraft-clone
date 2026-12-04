@@ -156,11 +156,23 @@ export class GameAudio {
     this.tone(784, 0.12, { type: "triangle", vol: 0.11, delay: 0.055 });
   }
 
-  step(inWater = false) {
+  step(inWater = false, surface = "grass") {
     if (inWater) {
       this.noise(0.11, 0.065, 650 + Math.random() * 250, 0.8);
+      return;
+    }
+    if (surface === "stone") {
+      this.noise(0.045, 0.045, 420 + Math.random() * 140, 1.8);
+      this.tone(175 + Math.random() * 35, 0.035, { type: "triangle", vol: 0.03 });
+    } else if (surface === "wood") {
+      this.noise(0.05, 0.042, 260 + Math.random() * 90, 1.5);
+      this.tone(135 + Math.random() * 20, 0.045, { type: "sine", vol: 0.04 });
+    } else if (surface === "sand") {
+      this.noise(0.075, 0.042, 1150 + Math.random() * 300, 0.9);
+    } else if (surface === "glass") {
+      this.noise(0.045, 0.04, 1800 + Math.random() * 300, 1.9);
     } else {
-      this.noise(0.055, 0.035, 300 + Math.random() * 200, 1.4);
+      this.noise(0.06, 0.038, 620 + Math.random() * 240, 1.2);
     }
   }
 

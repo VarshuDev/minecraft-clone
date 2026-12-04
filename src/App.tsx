@@ -65,6 +65,7 @@ const INITIAL_HUD: MinecraftHudState = {
   },
   isF3Open: false,
   targetBlock: null,
+  targetMob: null,
   crosshairActive: false,
   hurtFlash: false,
 };

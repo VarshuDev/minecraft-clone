@@ -1659,6 +1659,38 @@ export class MobManager {
     }
   }
 
+  private findMobAlongRay(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    maxDist: number,
+    predicate?: (mob: MobEntity) => boolean,
+  ): MobEntity | null {
+    let closestMob: MobEntity | null = null;
+    let closestDist = maxDist;
+
+    for (const mob of this.mobs) {
+      if (mob.dead || (predicate && !predicate(mob))) continue;
+      const mobCenter = mob.pos.clone().add(new THREE.Vector3(0, 0.9, 0));
+      const dist = origin.distanceTo(mobCenter);
+      if (dist < closestDist) {
+        const toMob = mobCenter.sub(origin);
+        const proj = toMob.dot(direction);
+        if (proj > 0) {
+          const perp = toMob.sub(direction.clone().multiplyScalar(proj)).length();
+          if (perp < 0.78) {
+            closestMob = mob;
+            closestDist = dist;
+          }
+        }
+      }
+    }
+    return closestMob;
+  }
+
+  findLookedAtMob(origin: THREE.Vector3, direction: THREE.Vector3, maxDist = 7.0): MobEntity | null {
+    return this.findMobAlongRay(origin, direction, maxDist);
+  }
+
   // Raycast attack from player against mobs
   attackRaycast(
     origin: THREE.Vector3,
@@ -1667,26 +1699,7 @@ export class MobManager {
     onMobDefeated: (drops: Array<{ item: ItemId; count: number }>, pos: THREE.Vector3, xp: number) => void,
     enchantments?: Record<string, number>,
   ): boolean {
-    let closestMob: MobEntity | null = null;
-    let closestDist = 4.2;
-
-    for (const mob of this.mobs) {
-      if (mob.dead) continue;
-      const mobCenter = mob.pos.clone().add(new THREE.Vector3(0, 0.9, 0));
-      const dist = origin.distanceTo(mobCenter);
-      if (dist < closestDist) {
-        // Line-sphere intersection
-        const toMob = mobCenter.clone().sub(origin);
-        const proj = toMob.dot(direction);
-        if (proj > 0) {
-          const perp = toMob.sub(direction.clone().multiplyScalar(proj)).length();
-          if (perp < 0.75) {
-            closestMob = mob;
-            closestDist = dist;
-          }
-        }
-      }
-    }
+    const closestMob = this.findMobAlongRay(origin, direction, 4.2);
 
     if (closestMob) {
       this.applyDamageToMob(closestMob, damage, onMobDefeated);
@@ -1706,26 +1719,7 @@ export class MobManager {
 
   // Raycast interaction (e.g. trading with Villagers)
   interactRaycast(origin: THREE.Vector3, direction: THREE.Vector3): MobEntity | null {
-    let closestMob: MobEntity | null = null;
-    let closestDist = 4.2;
-
-    for (const mob of this.mobs) {
-      if (mob.dead || mob.type !== "villager") continue;
-      const mobCenter = mob.pos.clone().add(new THREE.Vector3(0, 0.9, 0));
-      const dist = origin.distanceTo(mobCenter);
-      if (dist < closestDist) {
-        const toMob = mobCenter.clone().sub(origin);
-        const proj = toMob.dot(direction);
-        if (proj > 0) {
-          const perp = toMob.sub(direction.clone().multiplyScalar(proj)).length();
-          if (perp < 0.75) {
-            closestMob = mob;
-            closestDist = dist;
-          }
-        }
-      }
-    }
-    return closestMob;
+    return this.findMobAlongRay(origin, direction, 4.2, (mob) => mob.type === "villager");
   }
 
   // --------------------------------------------------------------------------

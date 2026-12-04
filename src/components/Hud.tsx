@@ -213,11 +213,30 @@ export function Hud({
         </div>
       </header>
 
-      {/* WAILA-style Target Block Name Pill */}
-      {hud.targetBlock && !hud.boss && !hud.isF3Open && (
-        <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 hidden sm:flex items-center gap-2 rounded border border-white/15 bg-black/65 px-3 py-1 text-[10px] text-white shadow backdrop-blur-xs">
-          <span className="font-bold tracking-wide text-emerald-200">{hud.targetBlock.name}</span>
+      {/* WAILA-style Target Mob / Block Name Pill */}
+      {!hud.boss && !hud.isF3Open && hud.targetMob ? (
+        <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 hidden sm:flex items-center gap-2 rounded border border-white/15 bg-black/70 px-3 py-1 text-[10px] text-white shadow backdrop-blur-xs">
+          <span className={`font-bold tracking-wide ${hud.targetMob.isHostile ? "text-rose-300" : "text-amber-200"}`}>
+            {hud.targetMob.name}
+          </span>
+          <div className="h-2 w-16 overflow-hidden rounded-xs border border-black/80 bg-zinc-800">
+            <div
+              className={`h-full transition-all duration-150 ${hud.targetMob.isHostile ? "bg-rose-500" : "bg-emerald-500"}`}
+              style={{ width: `${Math.max(0, Math.min(100, (hud.targetMob.health / hud.targetMob.maxHealth) * 100))}%` }}
+            />
+          </div>
+          <span className="text-[9px] text-zinc-300">
+            {Math.ceil(hud.targetMob.health)}/{hud.targetMob.maxHealth}
+          </span>
         </div>
+      ) : (
+        hud.targetBlock &&
+        !hud.boss &&
+        !hud.isF3Open && (
+          <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 hidden sm:flex items-center gap-2 rounded border border-white/15 bg-black/65 px-3 py-1 text-[10px] text-white shadow backdrop-blur-xs">
+            <span className="font-bold tracking-wide text-emerald-200">{hud.targetBlock.name}</span>
+          </div>
+        )
       )}
 
       {/* Ender Dragon Boss Health Bar */}
