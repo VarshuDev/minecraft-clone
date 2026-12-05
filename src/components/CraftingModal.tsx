@@ -49,6 +49,7 @@ export function CraftingModal({
 }: CraftingModalProps) {
   const [filter, setFilter] = useState<"all" | "tools" | "armor" | "blocks" | "food" | "alchemy" | "end">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [craftableOnly, setCraftableOnly] = useState(false);
   const [selectedSwapSlot, setSelectedSwapSlot] = useState<number | null>(null);
 
   useEffect(() => {
@@ -67,6 +68,16 @@ export function CraftingModal({
 
   // Filter recipes
   const displayRecipes = RECIPES.filter((r) => {
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const outName = ITEMS[r.out]?.name.toLowerCase() ?? "";
+      const inMatch = r.inputs.some((inp) => (ITEMS[inp.item]?.name.toLowerCase() ?? "").includes(q));
+      if (!outName.includes(q) && !inMatch) return false;
+    }
+    if (craftableOnly && gameMode === "survival") {
+      const ready = r.inputs.every((input) => (currentCounts[input.item] || 0) >= input.count);
+      if (!ready) return false;
+    }
     if (filter === "tools") return ITEMS[r.out]?.category === "tool" || ITEMS[r.out]?.category === "weapon";
     if (filter === "armor") return ITEMS[r.out]?.category === "armor";
     if (filter === "blocks") return ITEMS[r.out]?.category === "block";
@@ -195,30 +206,53 @@ export function CraftingModal({
           ) : (
             /* Survival Recipes & Crafting */
             <div className="space-y-4">
-              {/* Category Filter */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ["all", "ALL"],
-                    ["tools", "TOOLS & COMBAT"],
-                    ["armor", "ARMOR"],
-                    ["blocks", "BLOCKS"],
-                    ["alchemy", "ALCHEMY"],
-                    ["end", "THE END"],
-                    ["food", "FOOD"],
-                  ] as const
-                ).map(([cat, label]) => (
+              {/* Category Filter, Search & Craftable Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ["all", "ALL"],
+                      ["tools", "TOOLS & COMBAT"],
+                      ["armor", "ARMOR"],
+                      ["blocks", "BLOCKS"],
+                      ["alchemy", "ALCHEMY"],
+                      ["end", "THE END"],
+                      ["food", "FOOD"],
+                    ] as const
+                  ).map(([cat, label]) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setFilter(cat)}
+                      className={`rounded-xs px-2.5 py-1 text-[9px] ${
+                        filter === cat ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
                   <button
-                    key={cat}
                     type="button"
-                    onClick={() => setFilter(cat)}
-                    className={`rounded-xs px-2.5 py-1 text-[9px] ${
-                      filter === cat ? "bg-[#373737] text-white" : "bg-[#a5a5a5] text-[#222222]"
+                    onClick={() => setCraftableOnly((v) => !v)}
+                    className={`rounded-xs border px-2 py-1 text-[8px] font-bold ${
+                      craftableOnly
+                        ? "border-emerald-700 bg-emerald-600 text-white"
+                        : "border-[#777777] bg-[#a5a5a5] text-[#222222]"
                     }`}
+                    title="Show only recipes you can craft right now"
                   >
-                    {label}
+                    {craftableOnly ? "✓ CRAFTABLE" : "CRAFTABLE"}
                   </button>
-                ))}
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search..."
+                    className="w-32 rounded-xs border border-[#555555] bg-[#e6e6e6] px-2 py-1 text-[9px] text-black focus:border-emerald-700 focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* Recipe List */}

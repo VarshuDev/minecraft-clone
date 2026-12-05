@@ -96,6 +96,7 @@ export interface MinecraftHudState {
   } | null;
   isBlocking?: boolean;
   isGliding?: boolean;
+  bowCharge?: number;
   statusEffects?: Array<{ id: string; name: string; duration: number; icon: string; color: string }>;
 }
 
@@ -500,6 +501,22 @@ export class GameEngine {
     return tex;
   }
 
+  private createSunHaloTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext("2d")!;
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255, 240, 175, 0.72)");
+    grad.addColorStop(0.45, "rgba(255, 200, 90, 0.25)");
+    grad.addColorStop(1, "rgba(255, 160, 40, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   private initAtmosphere() {
     const ambientLight = new THREE.AmbientLight(0xdde8ff, 0.55);
     this.scene.add(ambientLight);
@@ -561,7 +578,7 @@ export class GameEngine {
     cloudGroup.position.set(0, 58, 0);
     this.scene.add(cloudGroup);
 
-    // Sun Quad (Pixelated Minecraft Sun)
+    // Sun Quad + Golden Corona Halo (Pixelated Minecraft Sun)
     const sunGeo = new THREE.PlaneGeometry(20, 20);
     const sunMat = new THREE.MeshBasicMaterial({
       map: this.createCelestialTexture("sun"),
@@ -571,6 +588,19 @@ export class GameEngine {
       fog: false,
     });
     const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+    const haloMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(42, 42),
+      new THREE.MeshBasicMaterial({
+        map: this.createSunHaloTexture(),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      }),
+    );
+    haloMesh.position.z = -0.2;
+    sunMesh.add(haloMesh);
     this.scene.add(sunMesh);
 
     // Moon Quad (Pixelated Cratered Moon)
@@ -4750,6 +4780,7 @@ export class GameEngine {
       boss,
       isBlocking: this.isShieldBlocking,
       isGliding: this.isGliding,
+      bowCharge: this.isBowCharging ? this.bowCharge : 0,
       statusEffects: Array.from(this.statusEffects.entries()).map(([id, eff]) => ({
         id,
         name: eff.name,

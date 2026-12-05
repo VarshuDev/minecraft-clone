@@ -198,10 +198,35 @@ export class InfiniteWorld {
         const wz = baseZ + lz;
         const h = heights[(lz << 4) | lx];
         const biome = biomes[(lz << 4) | lx];
-        if (h <= SEA_LEVEL + 1 || h >= WORLD_HEIGHT - 9) continue;
+        if (h < SEA_LEVEL || h >= WORLD_HEIGHT - 9) continue;
 
         const r = hashCoords(wx, 0, wz, this.seed + 999);
         const surf = data[localIdx(lx, h, lz)];
+
+        // Water-edge Sugar Cane reeds (2-3 blocks tall on shorelines next to water)
+        if (
+          (h === SEA_LEVEL || h === SEA_LEVEL + 1) &&
+          (surf === BLOCK.SAND || surf === BLOCK.GRASS) &&
+          r < 0.085 &&
+          data[localIdx(lx, h + 1, lz)] === BLOCK.AIR
+        ) {
+          const adjWater =
+            data[localIdx(lx + 1, SEA_LEVEL, lz)] === BLOCK.WATER ||
+            data[localIdx(lx - 1, SEA_LEVEL, lz)] === BLOCK.WATER ||
+            data[localIdx(lx, SEA_LEVEL, lz + 1)] === BLOCK.WATER ||
+            data[localIdx(lx, SEA_LEVEL, lz - 1)] === BLOCK.WATER;
+          if (adjWater) {
+            const caneH = 2 + Math.floor(hashCoords(wx, 5, wz, this.seed) * 2);
+            for (let dy = 1; dy <= caneH; dy++) {
+              if (data[localIdx(lx, h + dy, lz)] === BLOCK.AIR) {
+                data[localIdx(lx, h + dy, lz)] = BLOCK.SUGAR_CANE;
+              }
+            }
+            continue;
+          }
+        }
+
+        if (h <= SEA_LEVEL + 1) continue;
 
         if (biome === "Desert" && surf === BLOCK.SAND && r < 0.012) {
           const ch = 2 + Math.floor(hashCoords(wx, 1, wz, this.seed) * 3);

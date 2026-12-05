@@ -69,6 +69,7 @@ export const BLOCK = {
   END_STONE_BRICK: 67,
   PURPUR_PILLAR: 68,
   WOOD_DOOR_OPEN: 69,
+  SUGAR_CANE: 70,
 } as const;
 
 export type BlockNum = (typeof BLOCK)[keyof typeof BLOCK];
@@ -688,6 +689,18 @@ export const BLOCK_DEFS: Record<BlockNum, BlockDef> = {
     transparent: true,
     sound: "wood",
     colors: { top: "#a8703b", left: "#825329", right: "#c69b5e" },
+  },
+  [BLOCK.SUGAR_CANE]: {
+    id: BLOCK.SUGAR_CANE,
+    name: "Sugar Cane",
+    hardness: 0.1,
+    drop: "sugar",
+    shards: ["#68b84c", "#4d9134", "#8cd668"],
+    solid: false,
+    transparent: true,
+    isFlower: true,
+    sound: "grass",
+    colors: { top: "#8cd668", left: "#68b84c", right: "#4d9134" },
   },
   [BLOCK.LADDER]: {
     id: BLOCK.LADDER,

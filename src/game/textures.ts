@@ -626,6 +626,22 @@ function dandelionTile(): TilePair {
   return { albedo: c };
 }
 
+function sugarCaneTile(): TilePair {
+  const { c, ctx } = makeCanvas();
+  ctx.clearRect(0, 0, 16, 16);
+  // Crisp bamboo-like segmented green sugar cane stalks
+  for (const x of [3, 7, 11]) {
+    px(ctx, x, 0, "#5fb342", 2, 16);
+    px(ctx, x + 1, 0, "#488f31", 1, 16);
+    for (const y of [3, 8, 13]) {
+      px(ctx, x, y, "#87d662", 2, 1);
+    }
+    px(ctx, x - 1, 5, "#74c74d", 1, 2);
+    px(ctx, x + 2, 10, "#74c74d", 1, 2);
+  }
+  return { albedo: c };
+}
+
 function farmlandWetTile(): TilePair {
   const { c, ctx } = makeCanvas();
   noiseFill(ctx, ["#291a0e", "#332112", "#24170c", "#201309"], 499);
@@ -1383,6 +1399,7 @@ type TileKey =
   | "farmlandSide"
   | "poppy"
   | "dandelion"
+  | "sugarCane"
   | "farmlandWet"
   | "wheat_0"
   | "wheat_1"
@@ -1508,6 +1525,7 @@ export function createBlockAtlas(): BlockAtlas {
     netherWart: netherWartTile(),
     endStoneBrick: endStoneBrickTile(),
     purpurPillar: purpurPillarTile(),
+    sugarCane: sugarCaneTile(),
   };
 
   const W = ATLAS_COLS * CELL;
@@ -1630,6 +1648,7 @@ export function createBlockAtlas(): BlockAtlas {
     [BLOCK.END_STONE_BRICK]: u("endStoneBrick"),
     [BLOCK.PURPUR_PILLAR]: { top: uvByKey.purpur, bottom: uvByKey.purpur, side: uvByKey.purpurPillar },
     [BLOCK.WOOD_DOOR_OPEN]: u("door"),
+    [BLOCK.SUGAR_CANE]: u("sugarCane"),
   };
 
   const crackTextures = [crackTex(0), crackTex(1), crackTex(2)];

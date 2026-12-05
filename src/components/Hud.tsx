@@ -99,13 +99,23 @@ export function Hud({
         <div className="pointer-events-none absolute inset-0 animate-pulse bg-red-600/35 transition-opacity duration-150" />
       )}
 
-      {/* Crosshair */}
+      {/* Crosshair & Bow Draw Charge Bar */}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
         <div className={`relative h-4 w-4 transition-transform duration-75 ${hud.crosshairActive ? "scale-110" : "scale-100 opacity-85"}`}>
           <div className="absolute left-1.5 top-0 h-4 w-1 bg-white/95 shadow-[0_0_2px_rgba(0,0,0,0.9)]" />
           <div className="absolute left-0 top-1.5 h-1 w-4 bg-white/95 shadow-[0_0_2px_rgba(0,0,0,0.9)]" />
           <div className="absolute left-1.5 top-1.5 h-1 w-1 bg-black/60" />
         </div>
+        {(hud.bowCharge ?? 0) > 0 && (
+          <div className="mt-2 h-1.5 w-8 -translate-x-2 overflow-hidden rounded-xs border border-black/80 bg-black/70">
+            <div
+              className={`h-full transition-all duration-75 ${
+                (hud.bowCharge ?? 0) >= 0.9 ? "bg-emerald-400" : "bg-amber-400"
+              }`}
+              style={{ width: `${Math.min(100, Math.round((hud.bowCharge ?? 0) * 100))}%` }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Top Header Controls */}
