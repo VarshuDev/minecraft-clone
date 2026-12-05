@@ -1629,6 +1629,7 @@ export function createBlockAtlas(): BlockAtlas {
     [BLOCK.NETHER_WART]: u("netherWart"),
     [BLOCK.END_STONE_BRICK]: u("endStoneBrick"),
     [BLOCK.PURPUR_PILLAR]: { top: uvByKey.purpur, bottom: uvByKey.purpur, side: uvByKey.purpurPillar },
+    [BLOCK.WOOD_DOOR_OPEN]: u("door"),
   };
 
   const crackTextures = [crackTex(0), crackTex(1), crackTex(2)];

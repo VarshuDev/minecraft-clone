@@ -68,6 +68,7 @@ export const BLOCK = {
   NETHER_WART: 66,
   END_STONE_BRICK: 67,
   PURPUR_PILLAR: 68,
+  WOOD_DOOR_OPEN: 69,
 } as const;
 
 export type BlockNum = (typeof BLOCK)[keyof typeof BLOCK];
@@ -672,6 +673,18 @@ export const BLOCK_DEFS: Record<BlockNum, BlockDef> = {
     drop: "block_door",
     shards: ["#a8703b", "#825329", "#c69b5e"],
     solid: true,
+    transparent: true,
+    sound: "wood",
+    colors: { top: "#a8703b", left: "#825329", right: "#c69b5e" },
+  },
+  [BLOCK.WOOD_DOOR_OPEN]: {
+    id: BLOCK.WOOD_DOOR_OPEN,
+    name: "Wooden Door (Open)",
+    hardness: 1.0,
+    preferredTool: "axe",
+    drop: "block_door",
+    shards: ["#a8703b", "#825329", "#c69b5e"],
+    solid: false,
     transparent: true,
     sound: "wood",
     colors: { top: "#a8703b", left: "#825329", right: "#c69b5e" },

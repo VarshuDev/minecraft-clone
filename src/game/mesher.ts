@@ -206,8 +206,12 @@ function emitDragonEgg(buf: MeshBuf, x: number, y: number, z: number, tileSet: B
   emitBox(buf, x + 0.34, y + 0.86, z + 0.34, x + 0.66, y + 1.0, z + 0.66, tileSet, 1.1);
 }
 
-function emitDoor(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
-  emitBox(buf, x, y, z, x + 1, y + 1, z + 0.19, tileSet, 1.0);
+function emitDoor(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap, open = false) {
+  if (open) {
+    emitBox(buf, x, y, z, x + 0.19, y + 1, z + 1, tileSet, 1.0);
+  } else {
+    emitBox(buf, x, y, z, x + 1, y + 1, z + 0.19, tileSet, 1.0);
+  }
 }
 
 function emitLadder(buf: MeshBuf, x: number, y: number, z: number, tileSet: BlockTileMap) {
@@ -347,8 +351,8 @@ export function buildChunkGeometries(
           continue;
         }
 
-        if (b === BLOCK.WOOD_DOOR) {
-          emitDoor(opaqueBuf, wx, y, wz, tileSet);
+        if (b === BLOCK.WOOD_DOOR || b === BLOCK.WOOD_DOOR_OPEN) {
+          emitDoor(opaqueBuf, wx, y, wz, tileSet, b === BLOCK.WOOD_DOOR_OPEN);
           continue;
         }
 

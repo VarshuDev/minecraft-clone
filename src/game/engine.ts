@@ -2788,9 +2788,9 @@ export class GameEngine {
       return;
     }
 
-    // 7) Door toggle
-    if (block === BLOCK.WOOD_DOOR) {
-      this.audio.doorToggle(true);
+    // 7) Door toggle (supports opening/closing both halves of a 2-block door!)
+    if (block === BLOCK.WOOD_DOOR || block === BLOCK.WOOD_DOOR_OPEN) {
+      this.toggleDoorAt(x, y, z);
       this.swingAnim = 0.5;
       return;
     }
@@ -3009,8 +3009,8 @@ export class GameEngine {
       } else if (nb === BLOCK.TNT) {
         this.detonateTNT(nx, ny, nz);
         poweredAny = true;
-      } else if (nb === BLOCK.WOOD_DOOR) {
-        this.audio.doorToggle(true);
+      } else if (nb === BLOCK.WOOD_DOOR || nb === BLOCK.WOOD_DOOR_OPEN) {
+        this.toggleDoorAt(nx, ny, nz);
         poweredAny = true;
       } else if (nb === BLOCK.REDSTONE_WIRE) {
         this.propagateRedstone(nx, ny, nz);
@@ -3051,11 +3051,28 @@ export class GameEngine {
           this.markBlockDirty(nx, ny, nz);
         } else if (blk === BLOCK.TNT) {
           this.detonateTNT(nx, ny, nz);
-        } else if (blk === BLOCK.WOOD_DOOR) {
-          this.audio.doorToggle(true);
+        } else if (blk === BLOCK.WOOD_DOOR || blk === BLOCK.WOOD_DOOR_OPEN) {
+          this.toggleDoorAt(nx, ny, nz);
         }
       }
     }
+  }
+
+  private toggleDoorAt(x: number, y: number, z: number) {
+    const cur = this.world.getBlock(x, y, z);
+    if (cur !== BLOCK.WOOD_DOOR && cur !== BLOCK.WOOD_DOOR_OPEN) return;
+    const opening = cur === BLOCK.WOOD_DOOR;
+    const nextBlock = opening ? BLOCK.WOOD_DOOR_OPEN : BLOCK.WOOD_DOOR;
+    this.world.setBlock(x, y, z, nextBlock);
+    this.markBlockDirty(x, y, z);
+    for (const dy of [-1, 1]) {
+      const adj = this.world.getBlock(x, y + dy, z);
+      if (adj === BLOCK.WOOD_DOOR || adj === BLOCK.WOOD_DOOR_OPEN) {
+        this.world.setBlock(x, y + dy, z, nextBlock);
+        this.markBlockDirty(x, y + dy, z);
+      }
+    }
+    this.audio.doorToggle(opening);
   }
 
   tryIgniteNetherPortal(clickedX: number, clickedY: number, clickedZ: number): boolean {

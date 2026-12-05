@@ -8,7 +8,11 @@
 
 <br/><br/>
 
-### `AN AUTHENTIC, INFINITE 3D VOXEL SANDBOX RUNNING NATIVELY IN YOUR BROWSER`
+[![Domain by devs.li](https://devs.li/badge.svg)](https://wolfcraft.devs.li)
+
+<br/><br/>
+
+### `WOLFCRAFT — AN INFINITE 3D VOXEL SANDBOX RUNNING NATIVELY IN YOUR BROWSER`
 
 **Zero External Assets · Procedural Texture Atlas · Procedural WebAudio · 60 FPS Solid**
 

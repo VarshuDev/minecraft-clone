@@ -208,7 +208,7 @@ export function StartScreen({ onPlay, settings, onUpdateSettings }: StartScreenP
 
       <div className="relative mx-auto flex w-full max-w-xl flex-col items-center text-center">
         {/* WolfCraft Title Logo & Bouncing Diagonal Splash Text */}
-        <div className="relative mb-7 mt-2 select-none">
+        <div className="relative mb-4 mt-1 select-none">
           <div className="text-[36px] sm:text-[52px] font-bold tracking-[0.14em] text-[#f4f4f5] drop-shadow-[0_5px_0_#2b2b2b]">
             WOLFCRAFT
           </div>
@@ -415,8 +415,22 @@ export function StartScreen({ onPlay, settings, onUpdateSettings }: StartScreenP
         )}
 
         {/* Controls Guide Footnote */}
-        <div className="mt-5 max-w-lg rounded border border-white/10 bg-black/50 px-3 py-1.5 text-center text-[8px] leading-relaxed text-white/70 backdrop-blur-xs">
+        <div className="mt-3 max-w-lg rounded border border-white/10 bg-black/50 px-3 py-1.5 text-center text-[8px] leading-relaxed text-white/70 backdrop-blur-xs">
           <span className="font-bold text-amber-300">CONTROLS:</span> WASD Move · Shift Sneak · Ctrl Sprint · Mouse Look · Left-Click Mine/Attack · Right-Click Place/Shield/Use · 1-9 Hotbar · E Bag/Craft · F5 Camera · T Chat · F3 Debug
+        </div>
+
+        {/* Domain Attribution */}
+        <div className="mt-2 flex items-center justify-center">
+          <a
+            href="https://wolfcraft.devs.li"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center overflow-hidden rounded-xs border border-white/15 text-[8px] font-bold tracking-wider shadow transition-transform hover:scale-105"
+            title="wolfcraft.devs.li — Domain by devs.li"
+          >
+            <span className="bg-zinc-900/90 px-2 py-0.5 text-zinc-300">DOMAIN BY</span>
+            <span className="bg-emerald-600/95 px-2 py-0.5 text-white">devs.li</span>
+          </a>
         </div>
       </div>
     </div>
