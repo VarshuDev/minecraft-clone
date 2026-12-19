@@ -68,16 +68,31 @@ const INITIAL_HUD: MinecraftHudState = {
   targetMob: null,
   crosshairActive: false,
   hurtFlash: false,
+  dimension: "overworld",
+  cameraMode: "first_person",
+  cinematicMode: false,
+  hudHidden: false,
+  pointerLocked: false,
+  isZooming: false,
+  zoomFov: 22,
+  mineProgress: 0,
+  targetBlockTool: null,
+  sprinting: false,
+  sneaking: false,
+  flying: false,
+  yawDeg: 0,
+  entityCount: 0,
 };
 
 export default function App() {
   const hostRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<GameEngine | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [screen, setScreen] = useState<Screen>("menu");
   const [hud, setHud] = useState<MinecraftHudState>(INITIAL_HUD);
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
 
   // Crafting, Chest, Furnace, Enchanting Modal states
   const [isCraftingOpen, setIsCraftingOpen] = useState(false);
@@ -106,6 +121,13 @@ export default function App() {
       if (typeof partial.muted === "boolean") gameRef.current.setMuted(partial.muted);
       if (typeof partial.shadows === "boolean") gameRef.current.setShadows(partial.shadows);
       if (typeof partial.renderDistance === "number") gameRef.current.setRenderDistance(partial.renderDistance);
+      if (typeof partial.fov === "number") gameRef.current.setFov(partial.fov);
+      if (typeof partial.mouseSensitivity === "number") gameRef.current.setMouseSensitivity(partial.mouseSensitivity);
+      if (typeof partial.invertY === "boolean") gameRef.current.setInvertY(partial.invertY);
+      if (typeof partial.viewBobbing === "boolean") gameRef.current.setViewBobbing(partial.viewBobbing);
+      if (typeof partial.dynamicFov === "boolean") gameRef.current.setDynamicFov(partial.dynamicFov);
+      if (typeof partial.thirdPersonDistance === "number")
+        gameRef.current.setThirdPersonDistance(partial.thirdPersonDistance);
     }
   }, []);
 
@@ -167,8 +189,12 @@ export default function App() {
             setChatMessages((prev) => [...prev.slice(-60), { ...msg, timestamp: Date.now() }]);
           },
           onNotification: (msg) => {
-            setToast(msg);
-            setTimeout(() => setToast(null), 3600);
+            if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+            setToast({ id: Date.now() + Math.random(), text: msg });
+            toastTimerRef.current = window.setTimeout(() => {
+              setToast(null);
+              toastTimerRef.current = null;
+            }, 2600);
           },
           onDeath: () => {
             setScreen("dead");
@@ -376,9 +402,24 @@ export default function App() {
     }
   }, [screen]);
 
+  const anyModalOpen =
+    isCraftingOpen ||
+    !!chestPosKey ||
+    !!furnacePosKey ||
+    isEnchantingOpen ||
+    !!brewingPosKey ||
+    !!tradingVillager ||
+    isChatOpen;
+
+  // Block game hotkeys & movement while any modal or chat console is open
+  useEffect(() => {
+    gameRef.current?.setInputBlocked(anyModalOpen || screen !== "playing");
+  }, [anyModalOpen, screen]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (gameRef.current) {
         gameRef.current.dispose();
         gameRef.current = null;
@@ -388,11 +429,14 @@ export default function App() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black select-none">
-      {/* Toast Notification Banner */}
+      {/* Sleek Slide-In Toast Notification Banner */}
       {toast && (
-        <div className="pointer-events-none fixed top-6 left-1/2 -translate-x-1/2 z-50 animate-bounce">
-          <div className="rounded border-2 border-black/80 bg-black/85 px-4 py-2 font-pixel text-[12px] tracking-wider text-amber-300 shadow-[0_4px_16px_rgba(0,0,0,0.8)]">
-            {toast}
+        <div
+          key={toast.id}
+          className="anim-toast-in pointer-events-none fixed left-1/2 top-12 z-50"
+        >
+          <div className="wc-hud-pill rounded-full border-amber-400/40 px-4 py-1.5 font-pixel text-[10px] tracking-wider text-amber-200">
+            {toast.text}
           </div>
         </div>
       )}
@@ -420,13 +464,16 @@ export default function App() {
             hud={hud}
             muted={settings.muted}
             isTouch={isTouch}
+            isModalOpen={anyModalOpen}
             onPause={handlePause}
             onToggleMute={() => updateSettings({ muted: !settings.muted })}
             onSelectSlot={(slot) => gameRef.current?.selectSlot(slot)}
             onOpenCrafting={() => {
+              if (gameRef.current?.isPointerLocked) document.exitPointerLock();
               setIsWorkstation(false);
               setIsCraftingOpen(true);
             }}
+            onToggleHud={() => gameRef.current?.toggleHudHidden()}
             onToggleF3={() => {
               if (gameRef.current) {
                 gameRef.current.isF3Open = !gameRef.current.isF3Open;
@@ -435,15 +482,19 @@ export default function App() {
             onToggleCamera={() => {
               gameRef.current?.toggleCameraMode();
             }}
+            onToggleCinematic={() => {
+              gameRef.current?.toggleCinematicMode();
+            }}
             onOpenChat={() => {
               if (gameRef.current?.isPointerLocked) document.exitPointerLock();
               setIsChatOpen(true);
               setChatInitialText("");
             }}
+            onRequestLock={() => gameRef.current?.requestPointerLock()}
           />
 
           {/* Touch Controls (Mobile / Tablet) */}
-          {isTouch && (
+          {isTouch && !hud.hudHidden && (
             <TouchControls
               onMove={(x, forward) => {
                 if (!gameRef.current) return;
@@ -456,7 +507,6 @@ export default function App() {
                 if (gameRef.current) gameRef.current.isMining = active;
               }}
               onPlace={() => {
-                // Trigger right click
                 if (gameRef.current) (gameRef.current as any).handleRightClick();
               }}
               onJump={() => {
@@ -467,6 +517,22 @@ export default function App() {
                   }, 200);
                 }
               }}
+              onToggleCamera={() => gameRef.current?.toggleCameraMode()}
+              onToggleSneak={(active) => {
+                if (gameRef.current) gameRef.current.keys["ShiftLeft"] = active;
+              }}
+              onToggleZoom={(active) => gameRef.current?.setZooming(active)}
+              sneaking={hud.sneaking}
+              zooming={hud.isZooming}
+              cameraLabel={
+                hud.cameraMode === "first_person"
+                  ? "1P"
+                  : hud.cameraMode === "third_person_back"
+                    ? "3B"
+                    : hud.cameraMode === "third_person_shoulder"
+                      ? "3S"
+                      : "3F"
+              }
               minePulse={0}
             />
           )}
@@ -587,7 +653,11 @@ export default function App() {
       {screen === "paused" && (
         <PauseScreen
           settings={settings}
+          cameraMode={hud.cameraMode}
+          cinematicMode={hud.cinematicMode}
           onUpdateSettings={updateSettings}
+          onSetCameraMode={(mode) => gameRef.current?.setCameraMode(mode, false)}
+          onToggleCinematic={() => gameRef.current?.toggleCinematicMode()}
           onResume={handleResume}
           onSaveAndQuit={handleSaveAndQuit}
         />
@@ -596,6 +666,9 @@ export default function App() {
       {/* Death Screen */}
       {screen === "dead" && (
         <DeathScreen
+          level={hud.level}
+          biome={hud.debug.biome}
+          coords={[hud.debug.x, hud.debug.y, hud.debug.z]}
           onRespawn={handleRespawn}
           onTitle={handleSaveAndQuit}
         />

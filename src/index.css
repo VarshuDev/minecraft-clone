@@ -631,6 +631,121 @@ button {
     0 0 0 3px rgba(200, 250, 107, 0.16);
 }
 
+/* ---------------------------------------------------------------- custom sliders & UX polish */
+.wc-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+.wc-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 2px solid #062112;
+  background: linear-gradient(180deg, #6ee7b7, #10b981);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  transition: transform 90ms ease;
+}
+.wc-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+.wc-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 2px solid #062112;
+  background: linear-gradient(180deg, #6ee7b7, #10b981);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.wc-slider:focus-visible {
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.6);
+}
+
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes tooltipSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lowHpPulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes spyglassFade {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.anim-toast-in {
+  animation: toastSlideIn 190ms cubic-bezier(0.2, 0.9, 0.25, 1.02) both;
+}
+
+.anim-tooltip {
+  animation: tooltipSlide 160ms ease-out both;
+}
+
+.anim-low-hp {
+  animation: lowHpPulse 1.3s ease-in-out infinite;
+}
+
+.anim-spyglass {
+  animation: spyglassFade 180ms ease-out both;
+}
+
+.wc-hud-pill {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 12, 16, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.wc-keycap {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.wc-modal-backdrop {
+  background: rgba(4, 10, 14, 0.74);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

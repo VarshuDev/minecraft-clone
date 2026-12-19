@@ -30,7 +30,7 @@ const RUNIC_PHRASES = [
   "ᒷ ꖎ ╎ ℸ ᒷ  !¡ 𝙹 ∴ ᒷ ∷",
   "ᓵ ⍑ ᔑ 𝙹 ᓭ  ᒷ ᒲ ʖ ∷ ᔑ ᓵ ᒷ",
   "ᓭ ⍑ ᔑ ∷ !¡ ᒷ ∷  ʖ ꖎ ᔑ ↸ ᒷ",
-  "⎓ 𝙹 ∷ ℸ ⚍  Montreal",
+  "⎓ 𝙹 ∷ ℸ ⚍ リ ᒷ",
   "ᒷ ℸ ᒷ ∷ リ ᔑ ꖎ  ⎓ ꖎ ᔑ ᒲ ᒷ",
   "⚍ リ ʖ ∷ ᒷ ᔑ ꖌ ᔑ ʖ ꖎ ᒷ",
 ];
@@ -47,6 +47,19 @@ export const EnchantingModal: React.FC<EnchantingModalProps> = ({
   onEnchant,
 }) => {
   const [selectedHotbarSlot, setSelectedHotbarSlot] = useState<number | null>(null);
+
+  // Keyboard close (E / Escape)
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.code === "Escape" || e.code === "KeyE") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [isOpen, onClose]);
 
   // Auto-select first enchantable item in hotbar if none selected
   React.useEffect(() => {

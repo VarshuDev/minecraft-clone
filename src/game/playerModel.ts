@@ -451,12 +451,17 @@ export class PlayerCharacterModel {
     this.handItemMount.add(group);
   }
 
-  animate(isMoving: boolean, walkBob: number, swingAnim: number, pitch: number, isGliding = false) {
-    // Head pitch
-    this.headGroup.rotation.x = Math.max(-1.1, Math.min(1.1, pitch));
+  animate(isMoving: boolean, walkBob: number, swingAnim: number, pitch: number, isGliding = false, isSneaking = false) {
+    // Head pitch (clamped smoothly)
+    this.headGroup.rotation.x = Math.max(-1.15, Math.min(1.15, pitch));
 
     if (isGliding) {
       this.group.rotation.x = 1.25;
+      this.torsoGroup.rotation.x = 0;
+      this.torsoGroup.position.set(0, 1.0, 0);
+      this.headGroup.position.set(0, 1.35, 0);
+      this.leftArmGroup.position.set(0.35, 1.28, 0);
+      this.rightArmGroup.position.set(-0.35, 1.28, 0);
       this.leftElytraWing.rotation.z = -1.05;
       this.rightElytraWing.rotation.z = 1.05;
       this.leftElytraWing.position.set(0.32, 0.05, 0.18);
@@ -465,27 +470,43 @@ export class PlayerCharacterModel {
       this.rightLegGroup.rotation.x = 0.25;
       this.leftArmGroup.rotation.x = 0.35;
       this.rightArmGroup.rotation.x = 0.35;
+      this.rightArmGroup.rotation.y = 0;
       return;
+    }
+
+    this.group.rotation.x = 0;
+    this.leftElytraWing.rotation.z = -0.12;
+    this.rightElytraWing.rotation.z = 0.12;
+    this.leftElytraWing.position.set(0.14, 0.0, 0.16);
+    this.rightElytraWing.position.set(-0.14, 0.0, 0.16);
+
+    // Sneak crouch lean (forward torso lean & lowered head/arms like real Minecraft)
+    if (isSneaking) {
+      this.torsoGroup.rotation.x = -0.45;
+      this.torsoGroup.position.set(0, 0.88, 0.08);
+      this.headGroup.position.set(0, 1.18, -0.06);
+      this.leftArmGroup.position.set(0.35, 1.12, -0.04);
+      this.rightArmGroup.position.set(-0.35, 1.12, -0.04);
     } else {
-      this.group.rotation.x = 0;
-      this.leftElytraWing.rotation.z = -0.12;
-      this.rightElytraWing.rotation.z = 0.12;
-      this.leftElytraWing.position.set(0.14, 0.0, 0.16);
-      this.rightElytraWing.position.set(-0.14, 0.0, 0.16);
+      this.torsoGroup.rotation.x = 0;
+      this.torsoGroup.position.set(0, 1.0, 0);
+      this.headGroup.position.set(0, 1.35, 0);
+      this.leftArmGroup.position.set(0.35, 1.28, 0);
+      this.rightArmGroup.position.set(-0.35, 1.28, 0);
     }
 
     // Walking animation for limbs
     if (isMoving) {
-      const swing = Math.sin(walkBob * 1.6) * 0.55;
+      const swing = Math.sin(walkBob * 1.6) * (isSneaking ? 0.32 : 0.55);
       this.leftLegGroup.rotation.x = swing;
       this.rightLegGroup.rotation.x = -swing;
-      this.leftArmGroup.rotation.x = -swing * 0.7;
-      this.rightArmGroup.rotation.x = swing * 0.7;
+      this.leftArmGroup.rotation.x = -swing * 0.7 - (isSneaking ? 0.15 : 0);
+      this.rightArmGroup.rotation.x = swing * 0.7 - (isSneaking ? 0.15 : 0);
     } else {
       this.leftLegGroup.rotation.x = 0;
       this.rightLegGroup.rotation.x = 0;
-      this.leftArmGroup.rotation.x = 0;
-      this.rightArmGroup.rotation.x = 0;
+      this.leftArmGroup.rotation.x = isSneaking ? -0.15 : 0;
+      this.rightArmGroup.rotation.x = isSneaking ? -0.15 : 0;
     }
 
     // Right Arm swing when mining / placing / attacking

@@ -53,8 +53,21 @@ export function CraftingModal({
   const [selectedSwapSlot, setSelectedSwapSlot] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!isOpen) setSelectedSwapSlot(null);
-  }, [isOpen]);
+    if (!isOpen) {
+      setSelectedSwapSlot(null);
+      return;
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA";
+      if (e.code === "Escape" || (e.code === "KeyE" && !typing)) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

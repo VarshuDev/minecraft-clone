@@ -6,10 +6,28 @@ interface TouchControlsProps {
   onMine: (active: boolean) => void;
   onPlace: () => void;
   onJump: () => void;
+  onToggleCamera?: () => void;
+  onToggleSneak?: (active: boolean) => void;
+  onToggleZoom?: (active: boolean) => void;
+  sneaking?: boolean;
+  zooming?: boolean;
+  cameraLabel?: string;
   minePulse: number;
 }
 
-export function TouchControls({ onMove, onMine, onPlace, onJump, minePulse }: TouchControlsProps) {
+export function TouchControls({
+  onMove,
+  onMine,
+  onPlace,
+  onJump,
+  onToggleCamera,
+  onToggleSneak,
+  onToggleZoom,
+  sneaking = false,
+  zooming = false,
+  cameraLabel = "1P",
+  minePulse,
+}: TouchControlsProps) {
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const activeId = useRef<number | null>(null);
@@ -49,18 +67,64 @@ export function TouchControls({ onMove, onMine, onPlace, onJump, minePulse }: To
       className="pointer-events-none absolute inset-0 z-20 touch-none"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="anim-hint absolute inset-x-0 top-[26%] text-center font-pixel text-[9px] tracking-[0.22em] text-paper/70 [text-shadow:0_2px_4px_rgba(0,0,0,.8)]">
+      <div className="anim-hint absolute inset-x-0 top-[24%] text-center font-pixel text-[8.5px] tracking-[0.2em] text-paper/75 [text-shadow:0_2px_4px_rgba(0,0,0,.85)]">
         DRAG ANYWHERE TO LOOK
       </div>
 
-      {/* movement stick */}
+      {/* Left Side: Quick Camera / Zoom / Sneak Chips + Movement Joystick */}
       <div
-        className="pointer-events-auto absolute left-4 sm:left-6"
+        className="pointer-events-auto absolute left-4 flex flex-col items-start gap-2 sm:left-6"
         style={{ bottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
       >
+        <div className="flex items-center gap-1.5">
+          {onToggleCamera && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onToggleCamera();
+              }}
+              className="wc-hud-pill rounded-full px-2.5 py-1 font-pixel text-[8px] text-sky-200 active:scale-95"
+              aria-label="Switch camera view"
+            >
+              CAM {cameraLabel}
+            </button>
+          )}
+          {onToggleZoom && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onToggleZoom(!zooming);
+              }}
+              className={`wc-hud-pill rounded-full px-2.5 py-1 font-pixel text-[8px] active:scale-95 ${
+                zooming ? "!border-amber-400 !text-amber-200" : "text-white/80"
+              }`}
+              aria-label="Toggle zoom"
+            >
+              ZOOM
+            </button>
+          )}
+          {onToggleSneak && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onToggleSneak(!sneaking);
+              }}
+              className={`wc-hud-pill rounded-full px-2.5 py-1 font-pixel text-[8px] active:scale-95 ${
+                sneaking ? "!border-emerald-400 !text-emerald-200" : "text-white/80"
+              }`}
+              aria-label="Toggle sneak"
+            >
+              SNEAK
+            </button>
+          )}
+        </div>
+
         <div
           ref={baseRef}
-          className="touch-pad relative grid h-[118px] w-[118px] place-items-center rounded-full"
+          className="touch-pad relative grid h-[112px] w-[112px] place-items-center rounded-full"
           onPointerDown={(e) => {
             e.preventDefault();
             activeId.current = e.pointerId;
@@ -80,21 +144,21 @@ export function TouchControls({ onMove, onMine, onPlace, onJump, minePulse }: To
           role="presentation"
           aria-label="Movement joystick"
         >
-          <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-white/12" />
+          <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-white/15" />
           <div className="pointer-events-none absolute left-1/2 top-2 h-1 w-1 -translate-x-1/2 rounded-full bg-grass/60" />
           <div className="pointer-events-none absolute bottom-2 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-grass/60" />
           <div className="pointer-events-none absolute left-2 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-grass/60" />
           <div className="pointer-events-none absolute right-2 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-grass/60" />
           <div
             ref={knobRef}
-            className="touch-knob pointer-events-none flex h-[52px] w-[52px] items-center justify-center rounded-full will-change-transform"
+            className="touch-knob pointer-events-none flex h-[48px] w-[48px] items-center justify-center rounded-full will-change-transform"
           >
-            <span className="font-pixel text-[9px] text-ink/70">MOVE</span>
+            <span className="font-pixel text-[8px] text-ink/75">MOVE</span>
           </div>
         </div>
       </div>
 
-      {/* action buttons */}
+      {/* Right Side: Action Buttons */}
       <div
         className="pointer-events-auto absolute right-4 flex flex-col items-end gap-2.5 sm:right-6"
         style={{ bottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
@@ -102,33 +166,33 @@ export function TouchControls({ onMove, onMine, onPlace, onJump, minePulse }: To
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            className="jump-btn flex h-[52px] w-[52px] flex-col items-center justify-center rounded-full"
+            className="jump-btn flex h-[50px] w-[50px] flex-col items-center justify-center rounded-full"
             onPointerDown={(e) => {
               e.preventDefault();
               onPlace();
             }}
-            aria-label="Place block"
+            aria-label="Place or use item"
           >
-            <Icon name="cube" className="text-[18px] text-mint" />
-            <span className="font-pixel text-[6px] tracking-wider text-haze">BUILD</span>
+            <Icon name="cube" className="text-[17px] text-mint" />
+            <span className="font-pixel text-[6px] tracking-wider text-haze">USE</span>
           </button>
 
           <button
             type="button"
-            className="jump-btn flex h-[56px] w-[56px] items-center justify-center rounded-full"
+            className="jump-btn flex h-[54px] w-[54px] items-center justify-center rounded-full"
             onPointerDown={(e) => {
               e.preventDefault();
               onJump();
             }}
             aria-label="Jump"
           >
-            <Icon name="arrowUp" className="text-[22px]" />
+            <Icon name="arrowUp" className="text-[21px]" />
           </button>
         </div>
 
         <button
           type="button"
-          className="mine-btn relative flex h-[84px] w-[84px] flex-col items-center justify-center rounded-full active:scale-95"
+          className="mine-btn relative flex h-[80px] w-[80px] flex-col items-center justify-center rounded-full active:scale-95"
           onPointerDown={(e) => {
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -138,11 +202,11 @@ export function TouchControls({ onMove, onMine, onPlace, onJump, minePulse }: To
           onPointerCancel={() => onMine(false)}
           onLostPointerCapture={() => onMine(false)}
           onContextMenu={(e) => e.preventDefault()}
-          aria-label="Mine block"
+          aria-label="Mine or attack"
         >
           <span key={minePulse} className="anim-tap flex flex-col items-center gap-0.5">
-            <Icon name="pickaxe" className="text-[26px]" />
-            <span className="font-pixel text-[9px] tracking-[0.08em]">MINE</span>
+            <Icon name="pickaxe" className="text-[25px]" />
+            <span className="font-pixel text-[8px] tracking-[0.08em]">MINE</span>
           </span>
           <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-inset ring-white/30" />
         </button>

@@ -6,6 +6,11 @@ export interface GameSettings {
   shadows: boolean;
   renderDistance: number;
   fov: number;
+  mouseSensitivity: number;
+  invertY: boolean;
+  viewBobbing: boolean;
+  dynamicFov: boolean;
+  thirdPersonDistance: number;
 }
 
 export interface PlayerSave {
@@ -76,11 +81,16 @@ const ACTIVE_WORLD_KEY = "minecraft_web_active_world_v1";
 const WORLDS_INDEX_KEY = "minecraft_web_worlds_v1";
 const WORLD_PREFIX = "minecraft_web_world_";
 
-const DEFAULT_SETTINGS: GameSettings = {
+export const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   shadows: true,
   renderDistance: 3,
   fov: 75,
+  mouseSensitivity: 1.0,
+  invertY: false,
+  viewBobbing: true,
+  dynamicFov: true,
+  thirdPersonDistance: 3.6,
 };
 
 export function loadSettings(): GameSettings {
@@ -92,7 +102,18 @@ export function loadSettings(): GameSettings {
       muted: typeof parsed.muted === "boolean" ? parsed.muted : DEFAULT_SETTINGS.muted,
       shadows: typeof parsed.shadows === "boolean" ? parsed.shadows : DEFAULT_SETTINGS.shadows,
       renderDistance: typeof parsed.renderDistance === "number" ? Math.max(2, Math.min(5, parsed.renderDistance)) : 3,
-      fov: typeof parsed.fov === "number" ? Math.max(60, Math.min(100, parsed.fov)) : 75,
+      fov: typeof parsed.fov === "number" ? Math.max(60, Math.min(110, parsed.fov)) : 75,
+      mouseSensitivity:
+        typeof parsed.mouseSensitivity === "number"
+          ? Math.max(0.3, Math.min(2.5, parsed.mouseSensitivity))
+          : DEFAULT_SETTINGS.mouseSensitivity,
+      invertY: typeof parsed.invertY === "boolean" ? parsed.invertY : DEFAULT_SETTINGS.invertY,
+      viewBobbing: typeof parsed.viewBobbing === "boolean" ? parsed.viewBobbing : DEFAULT_SETTINGS.viewBobbing,
+      dynamicFov: typeof parsed.dynamicFov === "boolean" ? parsed.dynamicFov : DEFAULT_SETTINGS.dynamicFov,
+      thirdPersonDistance:
+        typeof parsed.thirdPersonDistance === "number"
+          ? Math.max(2.0, Math.min(6.5, parsed.thirdPersonDistance))
+          : DEFAULT_SETTINGS.thirdPersonDistance,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

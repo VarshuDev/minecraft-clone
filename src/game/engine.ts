@@ -34,6 +34,8 @@ import {
   type WorldSave,
 } from "./storage";
 
+export type CameraMode = "first_person" | "third_person_back" | "third_person_shoulder" | "third_person_front";
+
 export interface MinecraftHudState {
   health: number; // 0..20 (10 hearts)
   maxHealth: number;
@@ -97,6 +99,20 @@ export interface MinecraftHudState {
   isBlocking?: boolean;
   isGliding?: boolean;
   bowCharge?: number;
+  dimension: "overworld" | "nether" | "the_end";
+  cameraMode: CameraMode;
+  cinematicMode: boolean;
+  hudHidden: boolean;
+  pointerLocked: boolean;
+  isZooming: boolean;
+  zoomFov: number;
+  mineProgress: number;
+  targetBlockTool: string | null;
+  sprinting: boolean;
+  sneaking: boolean;
+  flying: boolean;
+  yawDeg: number;
+  entityCount: number;
   statusEffects?: Array<{ id: string; name: string; duration: number; icon: string; color: string }>;
 }
 
@@ -191,6 +207,26 @@ export class GameEngine {
   currentFov = 75;
   ambientFxTimer = 0;
   sneakEyeOffset = 0;
+  strafeTilt = 0;
+  landingDip = 0;
+  cameraShake = 0;
+  smoothCamYaw = 0;
+  smoothCamPitch = 0;
+  cinematicMode = false;
+  hudHidden = false;
+  isZooming = false;
+  zoomFov = 22;
+  currentThirdPersonDist = 3.6;
+  inputBlocked = false;
+  vmSwayYaw = 0;
+  vmSwayPitch = 0;
+  vmEquipProgress = 1;
+  lastAimYaw = 0;
+  lastAimPitch = 0;
+  prevVelY = 0;
+  private lookTouchId: number | null = null;
+  private lastTouchX = 0;
+  private lastTouchY = 0;
 
   // Player state
   player = {
@@ -258,7 +294,7 @@ export class GameEngine {
   walkBob = 0;
 
   // Third-Person Camera & 3D Character Model
-  cameraMode: "first_person" | "third_person_back" | "third_person_front" = "first_person";
+  cameraMode: CameraMode = "first_person";
   playerModel: PlayerCharacterModel;
 
   // Crops & Agriculture Simulation
@@ -331,6 +367,7 @@ export class GameEngine {
 
     const aspect = container.clientWidth / container.clientHeight;
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, aspect, 0.05, 300);
+    this.camera.rotation.order = "YXZ";
     this.scene.add(this.camera);
 
     // Create Block Atlas & Materials
@@ -383,6 +420,11 @@ export class GameEngine {
 
     // Sky, Sun, Moon, Clouds & Lights
     this.currentFov = this.settings.fov;
+    this.currentThirdPersonDist = this.settings.thirdPersonDistance;
+    this.smoothCamYaw = this.player.yaw;
+    this.smoothCamPitch = this.player.pitch;
+    this.lastAimYaw = this.player.yaw;
+    this.lastAimPitch = this.player.pitch;
     const { sunLight, moonLight, ambientLight, skyMesh, sunMesh, moonMesh, starsMesh, cloudGroup, cloudMat } =
       this.initAtmosphere();
     this.sunLight = sunLight;
@@ -656,10 +698,10 @@ export class GameEngine {
     const sy = Math.sin(angle) * sunDistance;
     const sz = 0;
 
-    // Follow player position
-    const px = this.player.pos.x;
-    const py = this.player.pos.y;
-    const pz = this.player.pos.z;
+    // Follow camera position so distant 3rd-person cameras never clip near the sky dome
+    const px = this.camera.position.x || this.player.pos.x;
+    const py = this.camera.position.y || this.player.pos.y;
+    const pz = this.camera.position.z || this.player.pos.z;
 
     this.skyMesh.position.set(px, py, pz);
     this.starsMesh.position.set(px, py, pz);
@@ -1437,6 +1479,17 @@ export class GameEngine {
     const dom = this.container;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // Never intercept typing inside chat, search bars, or open modals
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT" ||
+        target?.isContentEditable;
+      if (this.inputBlocked || isTyping || this.isPaused || this.isDead) {
+        return;
+      }
+
       this.keys[e.code] = true;
 
       // Number keys 1..9 for hotbar selection
@@ -1453,6 +1506,13 @@ export class GameEngine {
         return;
       }
 
+      // F1 Hide HUD (clean screenshot / immersion mode)
+      if (e.code === "F1") {
+        e.preventDefault();
+        this.toggleHudHidden();
+        return;
+      }
+
       // F3 Debug toggle
       if (e.code === "F3" || (e.code === "KeyF" && e.altKey)) {
         e.preventDefault();
@@ -1460,10 +1520,38 @@ export class GameEngine {
         return;
       }
 
-      // F5 Third-Person Camera Toggle
+      // F5 Third-Person Camera Toggle (1P -> 3B -> 3S -> 3F)
       if (e.code === "F5") {
         e.preventDefault();
         this.toggleCameraMode();
+        return;
+      }
+
+      // F6 Smooth Cinematic Camera inertia toggle
+      if (e.code === "F6") {
+        e.preventDefault();
+        this.toggleCinematicMode();
+        return;
+      }
+
+      // [ and ] adjust third-person camera distance
+      if (e.code === "BracketLeft") {
+        this.setThirdPersonDistance(this.settings.thirdPersonDistance - 0.4);
+        this.callbacks.onNotification?.(`3P Distance: ${this.settings.thirdPersonDistance.toFixed(1)}`);
+        return;
+      }
+      if (e.code === "BracketRight") {
+        this.setThirdPersonDistance(this.settings.thirdPersonDistance + 0.4);
+        this.callbacks.onNotification?.(`3P Distance: ${this.settings.thirdPersonDistance.toFixed(1)}`);
+        return;
+      }
+
+      // Spyglass Zoom ('Z' always, or 'C' when not flying in creative)
+      if (e.code === "KeyZ" || (e.code === "KeyC" && !this.player.flying)) {
+        if (!this.isZooming) {
+          this.isZooming = true;
+          this.zoomFov = 22;
+        }
         return;
       }
 
@@ -1519,6 +1607,20 @@ export class GameEngine {
       if (e.code === "KeyW" && !this.keys["KeyW"]) {
         this.player.sprinting = false;
       }
+      if (e.code === "KeyZ" || e.code === "KeyC") {
+        if (!this.keys["KeyZ"] && (!this.keys["KeyC"] || this.player.flying)) {
+          this.isZooming = false;
+        }
+      }
+    };
+
+    const onBlur = () => {
+      this.keys = {};
+      this.isMining = false;
+      this.isShieldBlocking = false;
+      this.isBowCharging = false;
+      this.isZooming = false;
+      this.player.sprinting = false;
     };
 
     const onMouseDown = (e: MouseEvent) => {
@@ -1537,9 +1639,8 @@ export class GameEngine {
       }
 
       if (e.button === 0) {
-        // Left click: first check if melee attacking a mob
-        const rayOrigin = this.camera.position.clone();
-        const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+        // Left click: first check if melee attacking a mob using unified player-eye aim ray
+        const { origin: rayOrigin, dir: rayDir } = this.getAimRay();
         const held = this.getHeldItem();
         const heldDef = held ? ITEMS[held.item] : null;
         let attackDmg = heldDef?.attackDamage ?? heldDef?.tool?.attackDamage ?? 1;
@@ -1629,8 +1730,8 @@ export class GameEngine {
             if (this.save.gameMode === "survival") {
               this.consumeItem("arrow", 1);
             }
-            const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-            const origin = this.camera.position.clone().add(rayDir.clone().multiplyScalar(0.4));
+            const { origin: eyeOrigin, dir: rayDir } = this.getAimRay();
+            const origin = eyeOrigin.clone().addScaledVector(rayDir, 0.4);
             const speed = 18 + charge * 22;
             this.mobManager.shootArrow(origin, rayDir, "player", speed);
             this.audio.bowShoot();
@@ -1641,28 +1742,84 @@ export class GameEngine {
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      if (!this.isPointerLocked) return;
+      if (!this.isPointerLocked || this.inputBlocked) return;
 
-      const sens = 0.0022;
+      const zoomScale = this.isZooming ? Math.max(0.2, this.zoomFov / this.settings.fov) : 1.0;
+      const sens = 0.0022 * this.settings.mouseSensitivity * zoomScale;
+      const ySign = this.settings.invertY ? -1 : 1;
       this.player.yaw -= e.movementX * sens;
-      this.player.pitch -= e.movementY * sens;
+      this.player.pitch -= e.movementY * sens * ySign;
       const maxPitch = Math.PI / 2 - 0.02;
       this.player.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.player.pitch));
     };
 
     const onWheel = (e: WheelEvent) => {
-      if (!this.isPointerLocked) return;
+      if (!this.isPointerLocked || this.inputBlocked) return;
       const dir = Math.sign(e.deltaY);
+      if (this.isZooming) {
+        this.zoomFov = THREE.MathUtils.clamp(this.zoomFov + dir * 3, 12, 42);
+        return;
+      }
+      if (e.altKey && this.cameraMode !== "first_person") {
+        this.setThirdPersonDistance(this.settings.thirdPersonDistance + dir * 0.4);
+        return;
+      }
       let next = this.player.selectedSlot + dir;
       if (next < 0) next = 8;
       if (next > 8) next = 0;
       this.selectSlot(next);
     };
 
+    // Multi-touch drag-to-look (coexists cleanly with virtual joystick & action buttons)
+    const onTouchStart = (e: TouchEvent) => {
+      if (this.inputBlocked || this.isPaused || this.isDead) return;
+      this.audio.unlock();
+      if (this.lookTouchId !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      this.lookTouchId = t.identifier;
+      this.lastTouchX = t.clientX;
+      this.lastTouchY = t.clientY;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (this.lookTouchId === null || this.inputBlocked || this.isPaused || this.isDead) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === this.lookTouchId) {
+          const dx = t.clientX - this.lastTouchX;
+          const dy = t.clientY - this.lastTouchY;
+          this.lastTouchX = t.clientX;
+          this.lastTouchY = t.clientY;
+          const zoomScale = this.isZooming ? Math.max(0.25, this.zoomFov / this.settings.fov) : 1.0;
+          const sens = 0.0046 * this.settings.mouseSensitivity * zoomScale;
+          const ySign = this.settings.invertY ? -1 : 1;
+          this.player.yaw -= dx * sens;
+          this.player.pitch -= dy * sens * ySign;
+          const maxPitch = Math.PI / 2 - 0.02;
+          this.player.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.player.pitch));
+          break;
+        }
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (this.lookTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === this.lookTouchId) {
+          this.lookTouchId = null;
+          break;
+        }
+      }
+    };
+
     const onPointerLockChange = () => {
       this.isPointerLocked = document.pointerLockElement === dom;
-      if (!this.isPointerLocked && !this.isDead && !this.isPaused) {
-        // Don't auto pause if closing modal, but signal unlock
+      if (!this.isPointerLocked) {
+        this.isMining = false;
+        this.isShieldBlocking = false;
+        this.isBowCharging = false;
+        this.isZooming = false;
       }
     };
 
@@ -1679,10 +1836,15 @@ export class GameEngine {
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     dom.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("mousemove", onMouseMove);
     dom.addEventListener("wheel", onWheel, { passive: true });
+    dom.addEventListener("touchstart", onTouchStart, { passive: true });
+    dom.addEventListener("touchmove", onTouchMove, { passive: true });
+    dom.addEventListener("touchend", onTouchEnd, { passive: true });
+    dom.addEventListener("touchcancel", onTouchEnd, { passive: true });
     document.addEventListener("pointerlockchange", onPointerLockChange);
     dom.addEventListener("contextmenu", onContextMenu);
     window.addEventListener("resize", onResize);
@@ -1690,10 +1852,15 @@ export class GameEngine {
     this.disposeListeners = () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       dom.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("mousemove", onMouseMove);
       dom.removeEventListener("wheel", onWheel);
+      dom.removeEventListener("touchstart", onTouchStart);
+      dom.removeEventListener("touchmove", onTouchMove);
+      dom.removeEventListener("touchend", onTouchEnd);
+      dom.removeEventListener("touchcancel", onTouchEnd);
       document.removeEventListener("pointerlockchange", onPointerLockChange);
       dom.removeEventListener("contextmenu", onContextMenu);
       window.removeEventListener("resize", onResize);
@@ -1702,26 +1869,135 @@ export class GameEngine {
 
   private disposeListeners: () => void = () => {};
 
+  getAimRay(): { origin: THREE.Vector3; dir: THREE.Vector3 } {
+    const eyeY = this.player.pos.y + 1.62 + this.sneakEyeOffset;
+    const origin = new THREE.Vector3(this.player.pos.x, eyeY, this.player.pos.z);
+    const dir = new THREE.Vector3(
+      -Math.sin(this.player.yaw) * Math.cos(this.player.pitch),
+      Math.sin(this.player.pitch),
+      -Math.cos(this.player.yaw) * Math.cos(this.player.pitch),
+    ).normalize();
+    return { origin, dir };
+  }
+
   selectSlot(index: number) {
     if (index >= 0 && index < 9) {
+      if (index !== this.player.selectedSlot) {
+        this.vmEquipProgress = 0;
+      }
       this.player.selectedSlot = index;
       this.audio.ui();
       this.rebuildViewmodel();
     }
   }
 
-  toggleCameraMode() {
-    if (this.cameraMode === "first_person") {
-      this.cameraMode = "third_person_back";
-      this.callbacks.onNotification?.("Camera: Third Person (Back)");
-    } else if (this.cameraMode === "third_person_back") {
-      this.cameraMode = "third_person_front";
-      this.callbacks.onNotification?.("Camera: Third Person (Front)");
-    } else {
-      this.cameraMode = "first_person";
-      this.callbacks.onNotification?.("Camera: First Person");
+  setCameraMode(mode: CameraMode, notify = true) {
+    this.cameraMode = mode;
+    this.smoothCamYaw = this.player.yaw;
+    this.smoothCamPitch = this.player.pitch;
+    this.currentThirdPersonDist = mode === "first_person" ? 0 : this.settings.thirdPersonDistance;
+    if (notify) {
+      const label =
+        mode === "first_person"
+          ? "Camera: First Person"
+          : mode === "third_person_back"
+            ? "Camera: Third Person (Back)"
+            : mode === "third_person_shoulder"
+              ? "Camera: Over-the-Shoulder"
+              : "Camera: Third Person (Front)";
+      this.callbacks.onNotification?.(label);
     }
     this.audio.cameraSwitch();
+  }
+
+  toggleCameraMode() {
+    const order: CameraMode[] = [
+      "first_person",
+      "third_person_back",
+      "third_person_shoulder",
+      "third_person_front",
+    ];
+    const next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
+    this.setCameraMode(next, true);
+  }
+
+  toggleCinematicMode() {
+    this.cinematicMode = !this.cinematicMode;
+    this.smoothCamYaw = this.player.yaw;
+    this.smoothCamPitch = this.player.pitch;
+    this.audio.ui();
+    this.callbacks.onNotification?.(
+      this.cinematicMode ? "Cinematic Smooth Camera: ON (F6)" : "Cinematic Smooth Camera: OFF",
+    );
+  }
+
+  toggleHudHidden() {
+    this.hudHidden = !this.hudHidden;
+    this.audio.ui();
+    if (!this.hudHidden) {
+      this.callbacks.onNotification?.("HUD visible");
+    }
+  }
+
+  setZooming(active: boolean) {
+    this.isZooming = active;
+    if (active) this.zoomFov = 22;
+  }
+
+  setInputBlocked(blocked: boolean) {
+    this.inputBlocked = blocked;
+    if (blocked) {
+      this.keys = {};
+      this.isMining = false;
+      this.isShieldBlocking = false;
+      this.isBowCharging = false;
+      this.isZooming = false;
+      this.player.sprinting = false;
+      this.lookTouchId = null;
+    }
+  }
+
+  requestPointerLock() {
+    try {
+      const p = this.container.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private probeThirdPersonDistance(anchor: THREE.Vector3, dir: THREE.Vector3, maxDist: number): number {
+    const right = new THREE.Vector3(-dir.z, 0, dir.x);
+    if (right.lengthSq() > 1e-4) right.normalize();
+    else right.set(1, 0, 0);
+    const up = new THREE.Vector3().crossVectors(right, dir).normalize();
+    const pad = 0.2;
+    const offsets = [
+      new THREE.Vector3(0, 0, 0),
+      right.clone().multiplyScalar(pad),
+      right.clone().multiplyScalar(-pad),
+      up.clone().multiplyScalar(pad),
+      up.clone().multiplyScalar(-pad),
+    ];
+
+    let safeDist = maxDist;
+    const testP = new THREE.Vector3();
+    for (let d = 0.35; d <= maxDist; d += 0.12) {
+      let blocked = false;
+      for (const off of offsets) {
+        testP.copy(anchor).addScaledVector(dir, d).add(off);
+        const blk = this.world.getBlock(Math.floor(testP.x), Math.floor(testP.y), Math.floor(testP.z));
+        if (blk !== BLOCK.AIR && blk !== BLOCK.WATER && BLOCK_DEFS[blk]?.solid && !BLOCK_DEFS[blk]?.transparent) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) {
+        safeDist = Math.max(0.35, d - 0.18);
+        break;
+      }
+    }
+    return safeDist;
   }
 
   executeCommand(raw: string): { success: boolean; message: string } {
@@ -2047,7 +2323,7 @@ export class GameEngine {
           });
           return { success: false, message: err };
         }
-        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0).normalize();
+        const fwd = this.getAimRay().dir.setY(0).normalize();
         const sx = this.player.pos.x + fwd.x * 3.5;
         const sz = this.player.pos.z + fwd.z * 3.5;
         this.mobManager.spawnMob(mobName, sx, this.player.pos.y + 0.5, sz);
@@ -2391,18 +2667,7 @@ export class GameEngine {
   // RAYCASTING & BLOCK TARGETING
   // --------------------------------------------------------------------------
   private updateTargeting() {
-    const eyeY = this.player.pos.y + 1.62;
-    const rayOrigin = this.cameraMode === "first_person"
-      ? this.camera.position.clone()
-      : new THREE.Vector3(this.player.pos.x, eyeY, this.player.pos.z);
-
-    const rayDir = this.cameraMode === "first_person"
-      ? new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize()
-      : new THREE.Vector3(
-          -Math.sin(this.player.yaw) * Math.cos(this.player.pitch),
-          Math.sin(this.player.pitch),
-          -Math.cos(this.player.yaw) * Math.cos(this.player.pitch),
-        ).normalize();
+    const { origin: rayOrigin, dir: rayDir } = this.getAimRay();
 
     const maxDist = 5.2;
     const step = 0.04;
@@ -2588,8 +2853,8 @@ export class GameEngine {
         if (this.save.gameMode === "survival") {
           this.consumeItem("arrow", 1);
         }
-        const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-        const origin = this.camera.position.clone().add(rayDir.clone().multiplyScalar(0.4));
+        const { origin: eyeOrigin, dir: rayDir } = this.getAimRay();
+        const origin = eyeOrigin.clone().addScaledVector(rayDir, 0.4);
         this.mobManager.shootArrow(origin, rayDir, "player");
         this.audio.bowShoot();
         this.swingAnim = 0.55;
@@ -2602,8 +2867,8 @@ export class GameEngine {
       if (this.save.gameMode === "survival") {
         this.consumeHeldItem(1);
       }
-      const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-      const origin = this.camera.position.clone().add(rayDir.clone().multiplyScalar(0.4));
+      const { origin: eyeOrigin, dir: rayDir } = this.getAimRay();
+      const origin = eyeOrigin.clone().addScaledVector(rayDir, 0.4);
       this.mobManager.shootEnderPearl(origin, rayDir);
       this.audio.jump();
       this.swingAnim = 0.5;
@@ -2672,8 +2937,9 @@ export class GameEngine {
       if (this.save.gameMode === "survival") {
         this.consumeHeldItem(1);
       }
-      const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      const { dir: rayDir } = this.getAimRay();
       this.player.vel.addScaledVector(rayDir, 16);
+      this.cameraShake = Math.max(this.cameraShake, 0.08);
       this.audio.fireworkLaunch();
       this.spawnBlockShards(this.player.pos.x, this.player.pos.y, this.player.pos.z, ["#ef4444", "#3b82f6", "#eab308", "#10b981"], 24);
       this.swingAnim = 0.5;
@@ -2689,8 +2955,7 @@ export class GameEngine {
     }
 
     // 2.7) Mob interaction (Villager Trading & Wolf Taming / Commands)
-    const rayDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-    const origin = this.camera.position.clone();
+    const { origin, dir: rayDir } = this.getAimRay();
     const clickedMob = this.mobManager.interactRaycast(origin, rayDir);
     if (clickedMob?.type === "wolf") {
       if (!clickedMob.tamed && held?.item === "bone") {
@@ -3003,8 +3268,12 @@ export class GameEngine {
         }
       }
 
-      // Check player damage from explosion
+      // Check player damage & camera shake from explosion
       const playerDist = this.player.pos.distanceTo(new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5));
+      if (playerDist < 16.0) {
+        const shakeAmt = Math.max(0.05, (1 - playerDist / 16.0) * 0.45);
+        this.cameraShake = Math.min(0.6, this.cameraShake + shakeAmt);
+      }
       if (playerDist < 6.0) {
         const damage = Math.round((1 - playerDist / 6.0) * 14);
         this.applyDamage(damage);
@@ -3891,7 +4160,7 @@ export class GameEngine {
 
     if (this.isGliding) {
       p.fallDistance = 0;
-      const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      const lookDir = this.getAimRay().dir;
       const curSpeed = p.vel.length();
       const targetSpeed = THREE.MathUtils.clamp(curSpeed - lookDir.y * 12.0 * dt, 6.0, 24.0);
       p.vel.copy(lookDir.clone().multiplyScalar(targetSpeed));
@@ -3904,7 +4173,7 @@ export class GameEngine {
     }
 
     // Walking / Sprinting / Sneaking Speeds
-    const isSneaking = !!this.keys["ShiftLeft"] && p.onGround && !p.flying && !p.inWater;
+    const isSneaking = (!!this.keys["ShiftLeft"] || !!this.keys["ShiftRight"]) && p.onGround && !p.flying && !p.inWater;
     if (p.hunger <= 6 || isSneaking) {
       p.sprinting = false;
     }
@@ -4041,6 +4310,13 @@ export class GameEngine {
       }
 
       if (landed) {
+        // Tactile landing camera dip proportional to impact speed
+        if (!p.onGround && p.vel.y < -3.5) {
+          this.landingDip = Math.min(0.28, -p.vel.y * 0.016);
+          if (p.vel.y < -11) {
+            this.cameraShake = Math.min(0.35, this.cameraShake + 0.14);
+          }
+        }
         // Fall damage calculation on landing
         if (this.save.gameMode === "survival" && p.fallDistance > 3.4) {
           const damage = Math.floor((p.fallDistance - 3.4) * 1.5);
@@ -4198,7 +4474,8 @@ export class GameEngine {
     this.player.health = Math.max(0, this.player.health - finalAmount);
     this.audio.hurt();
     this.hurtFlash = true;
-    this.hurtTilt = (Math.random() > 0.5 ? 1 : -1) * 0.11;
+    this.hurtTilt = (Math.random() > 0.5 ? 1 : -1) * 0.12;
+    this.cameraShake = Math.min(0.45, this.cameraShake + 0.16);
     this.lastHurtTime = performance.now();
 
     if (this.player.health <= 0) {
@@ -4427,11 +4704,45 @@ export class GameEngine {
       // 1) Update Player Physics
       this.updatePlayerPhysics(dt);
 
-      // 2) Update Camera Transform, Sneak Crouch, Sprint FOV Kick, Hurt Tilt & 3D Character Model
-      const targetSneak = !!this.keys["ShiftLeft"] && this.player.onGround && !this.player.flying && !this.player.inWater ? -0.24 : 0;
+      // 2) Update Camera Transform, YXZ Orientation, Smooth Modes, Collisions & Tactile Juice
+      const isSneakingNow =
+        (!!this.keys["ShiftLeft"] || !!this.keys["ShiftRight"]) &&
+        this.player.onGround &&
+        !this.player.flying &&
+        !this.player.inWater;
+      const targetSneak = isSneakingNow ? -0.26 : 0;
       this.sneakEyeOffset = THREE.MathUtils.lerp(this.sneakEyeOffset, targetSneak, Math.min(1, dt * 14));
-      const eyeY = this.player.pos.y + 1.62 + this.sneakEyeOffset + (this.player.onGround ? Math.sin(this.walkBob) * 0.04 : 0);
+
+      // Recover landing impact dip & trauma shake smoothly
+      this.landingDip = THREE.MathUtils.lerp(this.landingDip, 0, Math.min(1, dt * 11));
+      this.cameraShake = Math.max(0, this.cameraShake - dt * 1.45);
+      const shakeMag = this.cameraShake * this.cameraShake * 0.45;
+      const shakeX = shakeMag > 0.0005 ? (Math.random() - 0.5) * 2 * shakeMag : 0;
+      const shakeY = shakeMag > 0.0005 ? (Math.random() - 0.5) * 2 * shakeMag : 0;
+      const shakeRoll = shakeMag > 0.0005 ? (Math.random() - 0.5) * shakeMag * 0.5 : 0;
+
+      // Subtle strafe banking roll (only when moving laterally on desktop/mobile)
+      const strafeInput = (this.keys["KeyA"] ? 1 : 0) - (this.keys["KeyD"] ? 1 : 0);
+      const targetStrafeTilt = this.cameraMode === "first_person" && !this.isZooming ? strafeInput * 0.018 : 0;
+      this.strafeTilt = THREE.MathUtils.lerp(this.strafeTilt, targetStrafeTilt, Math.min(1, dt * 9));
+
+      // Head bobbing respecting View Bobbing toggle
+      const bobY =
+        this.settings.viewBobbing && this.player.onGround
+          ? Math.sin(this.walkBob) * (this.player.sprinting ? 0.055 : 0.036)
+          : 0;
+      const eyeY = this.player.pos.y + 1.62 + this.sneakEyeOffset - this.landingDip + bobY;
       const eyePos = new THREE.Vector3(this.player.pos.x, eyeY, this.player.pos.z);
+
+      // Smooth Cinematic Camera inertia (F6)
+      if (this.cinematicMode) {
+        const smooth = Math.min(1, dt * 4.5);
+        this.smoothCamYaw = THREE.MathUtils.lerp(this.smoothCamYaw, this.player.yaw, smooth);
+        this.smoothCamPitch = THREE.MathUtils.lerp(this.smoothCamPitch, this.player.pitch, smooth);
+      } else {
+        this.smoothCamYaw = this.player.yaw;
+        this.smoothCamPitch = this.player.pitch;
+      }
 
       this.hurtTilt = THREE.MathUtils.lerp(this.hurtTilt, 0, Math.min(1, dt * 10));
       if (this.isBowCharging) {
@@ -4442,71 +4753,103 @@ export class GameEngine {
           this.bowCharge = Math.min(1, this.bowCharge + dt * 1.15);
         }
       }
+
+      // Dynamic FOV (Zoom overrides with silky spring, respects dynamicFov setting)
       const hSpeedNow = Math.hypot(this.player.vel.x, this.player.vel.z);
-      const targetFov =
-        this.settings.fov +
-        (this.isGliding ? 11 : this.player.sprinting && hSpeedNow > 4.5 ? 7 : 0) -
-        (this.isBowCharging ? this.bowCharge * 10 : 0);
-      if (Math.abs(this.currentFov - targetFov) > 0.05) {
-        this.currentFov = THREE.MathUtils.lerp(this.currentFov, targetFov, Math.min(1, dt * 8));
+      let targetFov = this.settings.fov;
+      if (this.isZooming) {
+        targetFov = this.zoomFov;
+      } else {
+        if (this.settings.dynamicFov) {
+          if (this.isGliding) targetFov += 12;
+          else if (this.player.sprinting && hSpeedNow > 4.2) targetFov += 8;
+          else if (this.statusEffects.has("speed") && hSpeedNow > 3.5) targetFov += 6;
+          if (this.player.headInWater) targetFov -= 6;
+        }
+        if (this.isBowCharging) targetFov -= this.bowCharge * 12;
+      }
+      if (Math.abs(this.currentFov - targetFov) > 0.04) {
+        const fovRate = this.isZooming ? 12 : 8;
+        this.currentFov = THREE.MathUtils.lerp(this.currentFov, targetFov, Math.min(1, dt * fovRate));
         this.camera.fov = this.currentFov;
         this.camera.updateProjectionMatrix();
       }
 
+      this.camera.rotation.order = "YXZ";
       if (this.cameraMode === "first_person") {
-        this.camera.position.copy(eyePos);
-        this.camera.rotation.set(0, 0, 0);
-        this.camera.rotation.y = this.player.yaw;
-        this.camera.rotation.x = this.player.pitch;
-        this.camera.rotation.z = this.hurtTilt;
-        this.viewmodelGroup.visible = true;
+        this.camera.position.set(eyePos.x + shakeX, eyePos.y + shakeY, eyePos.z);
+        this.camera.rotation.set(
+          this.smoothCamPitch,
+          this.smoothCamYaw,
+          this.hurtTilt + this.strafeTilt + shakeRoll,
+          "YXZ",
+        );
+        this.viewmodelGroup.visible = !this.isZooming && !this.hudHidden;
         this.playerModel.group.visible = false;
       } else {
         this.viewmodelGroup.visible = false;
         this.playerModel.group.visible = true;
 
         this.playerModel.group.position.copy(this.player.pos);
-        this.playerModel.group.rotation.set(0, 0, 0);
-        this.playerModel.group.rotation.y = this.player.yaw;
+        this.playerModel.group.rotation.set(0, this.player.yaw, 0, "YXZ");
 
         this.playerModel.updateArmor(this.player.armor);
         const held = this.getHeldItem();
         this.playerModel.updateHeldItem(held?.item ?? null);
 
-        const isMoving = Math.hypot(this.player.vel.x, this.player.vel.z) > 0.15 && this.player.onGround;
-        this.playerModel.animate(isMoving, this.walkBob, this.swingAnim, this.player.pitch, this.isGliding);
+        const isMoving = hSpeedNow > 0.15 && this.player.onGround;
+        this.playerModel.animate(isMoving, this.walkBob, this.swingAnim, this.player.pitch, this.isGliding, isSneakingNow);
 
-        const targetDist = 3.6;
         const forward = new THREE.Vector3(
-          -Math.sin(this.player.yaw) * Math.cos(this.player.pitch),
-          Math.sin(this.player.pitch),
-          -Math.cos(this.player.yaw) * Math.cos(this.player.pitch),
+          -Math.sin(this.smoothCamYaw) * Math.cos(this.smoothCamPitch),
+          Math.sin(this.smoothCamPitch),
+          -Math.cos(this.smoothCamYaw) * Math.cos(this.smoothCamPitch),
         ).normalize();
+        const right = new THREE.Vector3(Math.cos(this.smoothCamYaw), 0, -Math.sin(this.smoothCamYaw)).normalize();
 
-        const camDir = this.cameraMode === "third_person_back" ? forward.clone().negate() : forward.clone();
+        // Anchor point (over-the-shoulder offsets cleanly to player's right!)
+        const anchor = eyePos.clone();
+        let desiredDist = this.settings.thirdPersonDistance;
+        let camDir = forward.clone().negate();
 
-        let safeDist = targetDist;
-        for (let d = 0.4; d <= targetDist; d += 0.15) {
-          const testP = eyePos.clone().add(camDir.clone().multiplyScalar(d));
-          const bx = Math.floor(testP.x);
-          const by = Math.floor(testP.y);
-          const bz = Math.floor(testP.z);
-          const blk = this.world.getBlock(bx, by, bz);
-          if (blk !== BLOCK.AIR && blk !== BLOCK.WATER && BLOCK_DEFS[blk]?.solid) {
-            safeDist = Math.max(0.4, d - 0.2);
-            break;
-          }
+        if (this.cameraMode === "third_person_shoulder") {
+          anchor.addScaledVector(right, 0.72);
+          anchor.y += 0.14;
+          desiredDist = Math.max(2.1, this.settings.thirdPersonDistance * 0.72);
+          camDir = forward.clone().negate();
+        } else if (this.cameraMode === "third_person_front") {
+          camDir = forward.clone();
         }
 
-        const camPos = eyePos.clone().add(camDir.multiplyScalar(safeDist));
-        this.camera.position.copy(camPos);
-
-        if (this.cameraMode === "third_person_back") {
-          this.camera.rotation.set(0, 0, 0);
-          this.camera.rotation.y = this.player.yaw;
-          this.camera.rotation.x = this.player.pitch;
+        // 5-point near-plane probe: pull in instantly on walls, ease back out smoothly!
+        const safeDist = this.probeThirdPersonDistance(anchor, camDir, desiredDist);
+        if (safeDist < this.currentThirdPersonDist) {
+          this.currentThirdPersonDist = safeDist;
         } else {
-          this.camera.lookAt(eyePos);
+          this.currentThirdPersonDist = THREE.MathUtils.lerp(
+            this.currentThirdPersonDist,
+            safeDist,
+            Math.min(1, dt * 7),
+          );
+        }
+
+        const camPos = anchor.clone().addScaledVector(camDir, this.currentThirdPersonDist);
+        this.camera.position.set(camPos.x + shakeX, camPos.y + shakeY, camPos.z);
+
+        if (this.cameraMode === "third_person_front") {
+          this.camera.rotation.set(
+            -this.smoothCamPitch,
+            this.smoothCamYaw + Math.PI,
+            this.hurtTilt * 0.6 + shakeRoll,
+            "YXZ",
+          );
+        } else {
+          this.camera.rotation.set(
+            this.smoothCamPitch,
+            this.smoothCamYaw,
+            this.hurtTilt * 0.6 + shakeRoll,
+            "YXZ",
+          );
         }
       }
 
@@ -4561,13 +4904,25 @@ export class GameEngine {
       }
       this.updateParticles(dt);
 
-      // 8) Viewmodel Figure-8 Walk Sway, Breathing Bob, Swing & Shield Raise
+      // 8) Viewmodel Mouse-Lag Inertia, Equip Raise, Walk Sway, Swing & Shield Raise
+      const dyaw = this.player.yaw - this.lastAimYaw;
+      const dpitch = this.player.pitch - this.lastAimPitch;
+      this.lastAimYaw = this.player.yaw;
+      this.lastAimPitch = this.player.pitch;
+      this.vmSwayYaw = THREE.MathUtils.lerp(this.vmSwayYaw, THREE.MathUtils.clamp(dyaw * 0.65, -0.08, 0.08), Math.min(1, dt * 10));
+      this.vmSwayPitch = THREE.MathUtils.lerp(this.vmSwayPitch, THREE.MathUtils.clamp(dpitch * 0.65, -0.06, 0.06), Math.min(1, dt * 10));
+      this.vmEquipProgress = Math.min(1, this.vmEquipProgress + dt * 5.2);
+      const equipDrop = (1 - this.vmEquipProgress) * (1 - this.vmEquipProgress) * 0.26;
+
       const idleBreath = Math.sin(now * 0.003) * 0.008;
-      const walkSwayX = this.player.onGround ? Math.sin(this.walkBob * 0.8) * 0.018 : 0;
-      const walkSwayY = this.player.onGround ? Math.abs(Math.cos(this.walkBob * 0.8)) * 0.022 : 0;
+      const bobActive = this.settings.viewBobbing && this.player.onGround;
+      const walkSwayX = bobActive ? Math.sin(this.walkBob * 0.8) * (this.player.sprinting ? 0.025 : 0.017) : 0;
+      const walkSwayY = bobActive ? Math.abs(Math.cos(this.walkBob * 0.8)) * (this.player.sprinting ? 0.03 : 0.02) : 0;
+      const lagX = this.vmSwayYaw * 0.55;
+      const lagY = -this.vmSwayPitch * 0.45;
 
       if (this.isShieldBlocking) {
-        this.viewmodelGroup.position.set(-0.18, 0.08 + idleBreath, 0.06);
+        this.viewmodelGroup.position.set(-0.18 + lagX * 0.3, 0.08 + idleBreath + lagY * 0.3, 0.06);
         this.viewmodelGroup.rotation.set(0.05, 0.35, 0.12);
       } else if (this.isBowCharging) {
         const pull = this.bowCharge;
@@ -4575,14 +4930,14 @@ export class GameEngine {
         this.viewmodelGroup.position.set(-0.04 + shake, 0.03 + pull * 0.04 + shake, pull * 0.14);
         this.viewmodelGroup.rotation.set(0.08 * pull, 0.15 * pull, -0.06 * pull);
       } else if (this.swingAnim > 0) {
-        this.viewmodelGroup.position.set(walkSwayX, -walkSwayY, 0);
+        this.viewmodelGroup.position.set(walkSwayX + lagX, -walkSwayY - equipDrop + lagY, 0);
         this.swingAnim = Math.max(0, this.swingAnim - dt * 3.5);
         this.viewmodelGroup.rotation.x = -Math.sin(this.swingAnim * Math.PI) * 0.45;
         this.viewmodelGroup.rotation.y = Math.sin(this.swingAnim * Math.PI) * 0.25;
       } else {
-        this.viewmodelGroup.position.set(walkSwayX, -walkSwayY + idleBreath, 0);
-        this.viewmodelGroup.rotation.x = 0;
-        this.viewmodelGroup.rotation.y = 0;
+        this.viewmodelGroup.position.set(walkSwayX + lagX, -walkSwayY + idleBreath - equipDrop + lagY, 0);
+        this.viewmodelGroup.rotation.x = THREE.MathUtils.lerp(this.viewmodelGroup.rotation.x, -this.vmSwayPitch * 0.35, Math.min(1, dt * 12));
+        this.viewmodelGroup.rotation.y = THREE.MathUtils.lerp(this.viewmodelGroup.rotation.y, this.vmSwayYaw * 0.35, Math.min(1, dt * 12));
       }
 
       // Hurt vignette flash decay
@@ -4592,7 +4947,7 @@ export class GameEngine {
 
       // 9) Mobs & Entity AI
       const isDay = this.save.dayTime < 12000 || this.save.dayTime > 23000;
-      const playerLookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      const playerLookDir = this.getAimRay().dir;
       this.mobManager.update(
         dt,
         this.player.pos,
@@ -4781,6 +5136,20 @@ export class GameEngine {
       isBlocking: this.isShieldBlocking,
       isGliding: this.isGliding,
       bowCharge: this.isBowCharging ? this.bowCharge : 0,
+      dimension: this.currentDimension,
+      cameraMode: this.cameraMode,
+      cinematicMode: this.cinematicMode,
+      hudHidden: this.hudHidden,
+      pointerLocked: this.isPointerLocked,
+      isZooming: this.isZooming,
+      zoomFov: Math.round(this.zoomFov),
+      mineProgress: this.isMining ? Math.min(1, Math.max(0, this.mineProgress)) : 0,
+      targetBlockTool: this.targetBlock ? BLOCK_DEFS[this.targetBlock.block]?.preferredTool ?? null : null,
+      sprinting: this.player.sprinting,
+      sneaking: (!!this.keys["ShiftLeft"] || !!this.keys["ShiftRight"]) && this.player.onGround && !this.player.flying && !this.player.inWater,
+      flying: this.player.flying,
+      yawDeg: Math.round(normDeg),
+      entityCount: this.mobManager.mobs.length + this.droppedItems.length,
       statusEffects: Array.from(this.statusEffects.entries()).map(([id, eff]) => ({
         id,
         name: eff.name,
@@ -4847,6 +5216,35 @@ export class GameEngine {
   setMuted(muted: boolean) {
     this.settings.muted = muted;
     this.audio.setMuted(muted);
+  }
+
+  setFov(fov: number) {
+    this.settings.fov = Math.max(60, Math.min(110, fov));
+    if (!this.isZooming) {
+      this.currentFov = this.settings.fov;
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  setMouseSensitivity(sensitivity: number) {
+    this.settings.mouseSensitivity = Math.max(0.3, Math.min(2.5, sensitivity));
+  }
+
+  setInvertY(invert: boolean) {
+    this.settings.invertY = invert;
+  }
+
+  setViewBobbing(enabled: boolean) {
+    this.settings.viewBobbing = enabled;
+  }
+
+  setDynamicFov(enabled: boolean) {
+    this.settings.dynamicFov = enabled;
+  }
+
+  setThirdPersonDistance(distance: number) {
+    this.settings.thirdPersonDistance = Math.max(2.0, Math.min(6.5, distance));
   }
 
   setPaused(paused: boolean) {

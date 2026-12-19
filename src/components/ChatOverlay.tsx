@@ -15,6 +15,17 @@ interface ChatOverlayProps {
   onSendMessage: (text: string) => void;
 }
 
+const QUICK_COMMANDS = [
+  "/help",
+  "/summon wolf",
+  "/time set day",
+  "/time set night",
+  "/weather clear",
+  "/gamemode creative",
+  "/heal",
+  "/give diamond_sword 1",
+];
+
 export function ChatOverlay({
   isOpen,
   initialText = "",
@@ -25,24 +36,36 @@ export function ChatOverlay({
   const [inputVal, setInputVal] = useState(initialText);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Sync initial text when opening (e.g. '/' or '')
+  // Sync initial text when opening
   useEffect(() => {
     if (isOpen) {
       setInputVal(initialText);
       setHistoryIndex(-1);
       setTimeout(() => {
         inputRef.current?.focus();
-      }, 30);
+      }, 20);
     }
   }, [isOpen, initialText]);
 
-  // Auto scroll to bottom
+  // Periodically prune faded messages when closed
+  useEffect(() => {
+    if (isOpen || messages.length === 0) return;
+    const t = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [isOpen, messages.length]);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isOpen]);
+
+  const suggestions =
+    isOpen && inputVal.startsWith("/")
+      ? QUICK_COMMANDS.filter((c) => c.toLowerCase().startsWith(inputVal.toLowerCase()) && c !== inputVal)
+      : [];
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -57,6 +80,9 @@ export function ChatOverlay({
     } else if (e.key === "Escape") {
       e.preventDefault();
       onClose();
+    } else if (e.key === "Tab" && suggestions.length > 0) {
+      e.preventDefault();
+      setInputVal(suggestions[0]);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (history.length > 0) {
@@ -77,12 +103,9 @@ export function ChatOverlay({
     }
   };
 
-  const now = Date.now();
-  // If open: show all recent messages (up to 30)
-  // If closed: show messages less than 8.5 seconds old
   const visibleMessages = isOpen
     ? messages.slice(-35)
-    : messages.filter((m) => now - m.timestamp < 8500).slice(-8);
+    : messages.filter((m) => nowTick - m.timestamp < 8500).slice(-6);
 
   if (!isOpen && visibleMessages.length === 0) {
     return null;
@@ -90,46 +113,79 @@ export function ChatOverlay({
 
   return (
     <div
-      className={`fixed bottom-24 left-4 z-40 w-[480px] max-w-[92vw] pointer-events-none transition-opacity duration-300 ${
-        isOpen ? "pointer-events-auto" : "opacity-90"
+      className={`fixed bottom-28 left-3 z-40 w-[460px] max-w-[92vw] transition-opacity duration-200 ${
+        isOpen ? "pointer-events-auto" : "pointer-events-none opacity-95"
       }`}
     >
       {/* Messages Log Box */}
-      <div
-        className={`flex flex-col space-y-1.5 p-2.5 rounded font-pixel text-[12px] leading-relaxed select-text overflow-y-auto max-h-56 ${
-          isOpen ? "bg-black/75 border border-white/20 shadow-2xl" : "bg-black/40 shadow-md backdrop-blur-[2px]"
-        }`}
-      >
-        {visibleMessages.map((m) => {
-          let colClass = "text-white";
-          if (m.type === "system") colClass = "text-[#ffea60]";
-          else if (m.type === "command") colClass = "text-[#55ff55]";
-          else if (m.type === "error") colClass = "text-[#ff5555]";
+      {visibleMessages.length > 0 && (
+        <div
+          className={`scroll-thin flex max-h-52 flex-col space-y-1 overflow-y-auto rounded-sm p-2.5 font-pixel text-[11px] leading-relaxed select-text ${
+            isOpen ? "wc-hud-pill border-white/20 bg-black/80" : "bg-black/45 backdrop-blur-[2px]"
+          }`}
+        >
+          {visibleMessages.map((m) => {
+            let colClass = "text-white";
+            if (m.type === "system") colClass = "text-[#ffea60]";
+            else if (m.type === "command") colClass = "text-[#6ee7b7]";
+            else if (m.type === "error") colClass = "text-[#ff6b6b]";
 
-          return (
-            <div
-              key={m.id}
-              className={`break-words tracking-wide ${colClass} text-shadow-sm`}
+            return (
+              <div key={m.id} className={`break-words tracking-wide ${colClass} drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]`}>
+                {m.text}
+              </div>
+            );
+          })}
+          <div ref={messagesEndRef} />
+        </div>
+      )}
+
+      {/* Command Suggestion Pills */}
+      {suggestions.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1">
+          {suggestions.slice(0, 6).map((cmd) => (
+            <button
+              key={cmd}
+              type="button"
+              onClick={() => {
+                setInputVal(cmd);
+                inputRef.current?.focus();
+              }}
+              className="rounded-xs border border-emerald-400/35 bg-black/80 px-2 py-0.5 font-pixel text-[8px] text-emerald-200 hover:bg-emerald-950/90 transition-colors"
             >
-              {m.text}
-            </div>
-          );
-        })}
-        <div ref={messagesEndRef} />
-      </div>
+              {cmd}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Input Field when Open */}
       {isOpen && (
-        <div className="mt-1 flex items-center bg-black/90 border-2 border-white/40 rounded px-2.5 py-1.5 shadow-2xl">
+        <div className="mt-1 flex items-center gap-2 rounded-sm border-2 border-white/35 bg-black/90 px-2.5 py-1.5 shadow-2xl">
           <input
             ref={inputRef}
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command or chat message... (/help for commands)"
-            className="w-full bg-transparent font-pixel text-[13px] text-white placeholder-white/35 focus:outline-none tracking-wider"
+            placeholder="Message or /command (Tab to autocomplete)..."
+            className="w-full bg-transparent font-pixel text-[11px] tracking-wider text-white placeholder-white/40 focus:outline-none"
           />
+          <button
+            type="button"
+            onClick={() => {
+              const trimmed = inputVal.trim();
+              if (trimmed) {
+                onSendMessage(trimmed);
+                setHistory((prev) => [trimmed, ...prev.slice(0, 49)]);
+              }
+              setInputVal("");
+              onClose();
+            }}
+            className="shrink-0 rounded-xs bg-emerald-600 px-2 py-0.5 font-pixel text-[8px] text-white hover:bg-emerald-500"
+          >
+            SEND
+          </button>
         </div>
       )}
     </div>

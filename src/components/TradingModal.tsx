@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ITEMS, type ItemId, type VillagerProfession } from "@/game/blocks";
 import { type MobEntity } from "@/game/mobs";
 import { ItemIcon } from "./ItemIcon";
@@ -55,6 +55,18 @@ export const TradingModal: React.FC<TradingModalProps> = ({
   onTrade,
 }) => {
   const [selectedTradeIndex, setSelectedTradeIndex] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.code === "Escape" || e.code === "KeyE") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !villager || !villager.trades) return null;
 
